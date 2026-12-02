@@ -15,7 +15,7 @@ function harness(): (name: string, args?: Record<string, unknown>) => Promise<st
 
 test('the catalogue is complete and prefixed', () => {
   const specs = createToolSpecs()
-  assert.ok(specs.length >= 24, `expected at least 24 tools, got ${specs.length}`)
+  assert.ok(specs.length >= 29, `expected at least 29 tools, got ${specs.length}`)
   for (const spec of specs) {
     assert.match(spec.name, /^protean_[a-z_]+$/)
     assert.ok(spec.description.length > 20, `${spec.name} needs a real description`)
@@ -214,4 +214,65 @@ test('a malformed pcb document is rejected with a message', async () => {
   resetSessions()
   const run = harness()
   await assert.rejects(() => run('protean_pcb_check', { pcb: '{"version":1}' }), /invalid|must|expected/i)
+})
+
+test('a pcb is built from the schematic, routed and checked', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'PWR_VCC', x: 100, y: 100 })
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 140, ref: 'R1', value: '10k' })
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 220, ref: 'R2', value: '22k' })
+  await run('protean_add_part', { symbol: 'PWR_GND', x: 100, y: 280 })
+  await run('protean_connect', { fromRef: '#PWR1', fromPin: '1', toRef: 'R1', toPin: '1' })
+  await run('protean_connect', { fromRef: 'R1', fromPin: '2', toRef: 'R2', toPin: '1' })
+  await run('protean_connect', { fromRef: 'R2', fromPin: '2', toRef: '#PWR2', toPin: '1' })
+
+  const built = await run('protean_pcb_from_design')
+  assert.match(built, /2 footprint/)
+  assert.match(built, /skipped #PWR1, #PWR2/)
+
+  const routed = await run('protean_pcb_route', {
+    fromRef: 'R1',
+    fromPad: '2',
+    toRef: 'R2',
+    toPad: '1',
+  })
+  assert.match(routed, /Routed R1\.2 to R2\.1 with [1-9]\d* track segment/)
+
+  assert.match(await run('protean_pcb_status'), /[1-9]\d* track\(s\)/)
+  assert.match(await run('protean_pcb_check'), /^0 error\(s\)/)
+  assert.match(await run('protean_pcb_export'), /"version": 1/)
+})
+
+test('a pcb tool without a board explains what to do', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await assert.rejects(() => run('protean_pcb_status'), /protean_pcb_from_design/)
+})
+
+test('the diff separates a value change from a connectivity change', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 100, ref: 'R1', value: '1k' })
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 200, ref: 'R2', value: '1k' })
+  await run('protean_connect', { fromRef: 'R1', fromPin: '2', toRef: 'R2', toPin: '1' })
+  const before = await run('protean_export')
+
+  await run('protean_update_part', { ref: 'R1', value: '2k' })
+  const valueDiff = await run('protean_diff', { before })
+  assert.match(valueDiff, /R1/)
+  assert.match(valueDiff, /2k/)
+
+  await run('protean_delete_part', { ref: 'R2' })
+  const structural = await run('protean_diff', { before })
+  assert.match(structural, /R2/)
+})
+
+test('the diff needs something to compare against', async () => {
+  resetSessions()
+  const run = harness()
+  await assert.rejects(() => run('protean_diff', {}), /pass at least one design/)
 })

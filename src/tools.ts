@@ -50,11 +50,17 @@ import {
 import {
   autoPlace,
   checkPcb,
+  diffDesigns,
   digestDesign,
+  formatDesignDiff,
   parsePcb,
+  pcbFromDesign,
   renderPcbSvg,
   reviewDesign,
   routeAll,
+  routePcbConnection,
+  serializePcb,
+  type PcbDesign,
   type PcbIssue,
 } from './engine/index.ts'
 
@@ -77,6 +83,8 @@ interface SessionState {
   journal: Journal
   /** Label of the design as the user last saw it. */
   title: string
+  /** The PCB built from this design, when one has been created. */
+  pcb: PcbDesign | null
 }
 
 const sessions = new Map<string, SessionState>()
@@ -92,6 +100,14 @@ function requireState(context: ToolContext): SessionState {
     throw new Error('no design is open in this session; call protean_new or protean_import first')
   }
   return state
+}
+
+function requirePcb(context: ToolContext): PcbDesign {
+  const state = requireState(context)
+  if (state.pcb === null) {
+    throw new Error('no PCB is open in this session; call protean_pcb_from_design first')
+  }
+  return state.pcb
 }
 
 function putState(context: ToolContext, state: SessionState): void {
@@ -187,7 +203,7 @@ export function createToolSpecs(): ToolSpec[] {
             ...(height === undefined ? {} : { height }),
           },
         })
-        const state: SessionState = { journal: createJournal(design), title: 'untitled' }
+        const state: SessionState = { journal: createJournal(design), title: 'untitled', pcb: null }
         putState(context, state)
         return `Started an empty schematic. ${statusLine(state)}`
       },
@@ -551,13 +567,14 @@ export function createToolSpecs(): ToolSpec[] {
       description:
         'Validate a PCB document and run its design rule check: copper clearance, shorts on one layer, track width, via drill, tracks that leave the board, and dangling track ends. The document is passed as JSON text.',
       parameters: {
-        pcb: { type: 'string', required: true, description: 'The PCB document as JSON text.' },
+        pcb: { type: 'string', description: 'The PCB document as JSON text; omit to check the PCB built in this session.' },
         minClearance: { type: 'number', description: 'Minimum copper edge to edge clearance in ticks. Default 5.' },
         minDrill: { type: 'number', description: 'Minimum via drill diameter in ticks. Default 8.' },
         minWidth: { type: 'number', description: 'Minimum track width in ticks. Default 4.' },
       },
-      run(args) {
-        const pcb = parsePcb(requireString(args, 'pcb'))
+      run(args, context) {
+        const text = optionalString(args, 'pcb')
+        const pcb = text === undefined ? requirePcb(context) : parsePcb(text)
         const minClearance = optionalNumber(args, 'minClearance')
         const minDrill = optionalNumber(args, 'minDrill')
         const minWidth = optionalNumber(args, 'minWidth')
@@ -581,18 +598,145 @@ export function createToolSpecs(): ToolSpec[] {
       description:
         'Render a PCB document as a standalone SVG document, with both copper layers, pads and vias. The document is passed as JSON text.',
       parameters: {
-        pcb: { type: 'string', required: true, description: 'The PCB document as JSON text.' },
+        pcb: { type: 'string', description: 'The PCB document as JSON text; omit to render the PCB built in this session.' },
         theme: { type: 'string', enum: ['light', 'dark'], description: 'Colour theme; light by default.' },
         showLabels: { type: 'boolean', description: 'Draw footprint reference labels; on by default.' },
       },
-      run(args) {
-        const pcb = parsePcb(requireString(args, 'pcb'))
+      run(args, context) {
+        const text = optionalString(args, 'pcb')
+        const pcb = text === undefined ? requirePcb(context) : parsePcb(text)
         const theme = optionalString(args, 'theme') === 'dark' ? 'dark' : 'light'
         const showLabels = optionalBoolean(args, 'showLabels')
         return renderPcbSvg(pcb, {
           theme,
           ...(showLabels === undefined ? {} : { showLabels }),
         })
+      },
+    },
+    {
+      name: 'protean_pcb_from_design',
+      description:
+        'Create a PCB from the open schematic: one placeholder footprint per part, pads named after the symbol pins and already assigned to their nets. This is a bootstrap board, not a real footprint library.',
+      parameters: {
+        columns: { type: 'number', description: 'How many footprints per row. Default 4.' },
+        pitch: { type: 'number', description: 'Distance between footprint centres, in ticks. Default 200.' },
+        padSize: { type: 'number', description: 'Square pad size in ticks. Default 30.' },
+        width: { type: 'number', description: 'Explicit board width in ticks.' },
+        height: { type: 'number', description: 'Explicit board height in ticks.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const columns = optionalNumber(args, 'columns')
+        const pitch = optionalNumber(args, 'pitch')
+        const padSize = optionalNumber(args, 'padSize')
+        const width = optionalNumber(args, 'width')
+        const height = optionalNumber(args, 'height')
+        const result = pcbFromDesign(state.journal.current(), {
+          ...(columns === undefined ? {} : { columns }),
+          ...(pitch === undefined ? {} : { pitch }),
+          ...(padSize === undefined ? {} : { padSize }),
+          ...(width === undefined && height === undefined
+            ? {}
+            : {
+                board: {
+                  ...(width === undefined ? {} : { width }),
+                  ...(height === undefined ? {} : { height }),
+                },
+              }),
+        })
+        state.pcb = result.pcb
+        const pads = result.pcb.footprints.reduce((sum, footprint) => sum + footprint.pads.length, 0)
+        const notes: string[] = []
+        if (result.skipped.length > 0) notes.push(`skipped ${result.skipped.join(', ')}`)
+        if (result.unconnected.length > 0) notes.push(`${result.unconnected.length} pin(s) with no net`)
+        return `Built a PCB with ${result.pcb.footprints.length} footprint(s) and ${pads} pad(s) on a ${result.pcb.board.width / 100} x ${result.pcb.board.height / 100} in board${notes.length > 0 ? `; ${notes.join('; ')}` : ''}.`
+      },
+    },
+    {
+      name: 'protean_pcb_status',
+      description:
+        'Report the PCB built in this session: board size, footprint, pad, track and via counts, plus a one-line design rule check summary.',
+      parameters: {},
+      run(_args, context) {
+        const pcb = requirePcb(context)
+        const pads = pcb.footprints.reduce((sum, footprint) => sum + footprint.pads.length, 0)
+        const check = checkPcb(pcb)
+        return `${pcb.footprints.length} footprint(s), ${pads} pad(s), ${pcb.tracks.length} track(s), ${pcb.vias.length} via(s) on a ${pcb.board.width / 100} x ${pcb.board.height / 100} in board; ${check.summary.errors} error(s), ${check.summary.warnings} warning(s).`
+      },
+    },
+    {
+      name: 'protean_pcb_route',
+      description:
+        'Route one pad-to-pad connection on the PCB built in this session, with an obstacle-avoiding orthogonal router that keeps clear of copper on other nets on the same layer.',
+      parameters: {
+        fromRef: { type: 'string', required: true, description: 'Reference designator of the footprint to start from.' },
+        fromPad: { type: 'string', required: true, description: 'Pad id on that footprint.' },
+        toRef: { type: 'string', required: true, description: 'Reference designator of the footprint to reach.' },
+        toPad: { type: 'string', required: true, description: 'Pad id on that footprint.' },
+        layer: { type: 'string', enum: ['top', 'bottom'], description: 'Copper layer; top by default.' },
+        width: { type: 'number', description: 'Track width in ticks. Default 10.' },
+        clearance: { type: 'number', description: 'Keep-out distance from other nets, in ticks.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const pcb = requirePcb(context)
+        const fromRef = requireString(args, 'fromRef')
+        const fromPad = requireString(args, 'fromPad')
+        const toRef = requireString(args, 'toRef')
+        const toPad = requireString(args, 'toPad')
+        const layer = optionalString(args, 'layer')
+        const width = optionalNumber(args, 'width')
+        const clearance = optionalNumber(args, 'clearance')
+        const result = routePcbConnection(
+          pcb,
+          { ref: fromRef, pad: fromPad },
+          { ref: toRef, pad: toPad },
+          {
+            ...(layer === 'bottom' ? { layer: 'bottom' as const } : {}),
+            ...(width === undefined ? {} : { width }),
+            ...(clearance === undefined ? {} : { clearance }),
+          },
+        )
+        if (result.failed) {
+          throw new Error(
+            `could not route ${fromRef}.${fromPad} to ${toRef}.${toPad}: ${result.reason ?? 'unreachable'}`,
+          )
+        }
+        state.pcb = result.pcb
+        return `Routed ${fromRef}.${fromPad} to ${toRef}.${toPad} with ${result.tracks.length} track segment(s). ${result.pcb.tracks.length} track(s) on the board.`
+      },
+    },
+    {
+      name: 'protean_pcb_export',
+      description:
+        'Return the PCB built in this session as canonical JSON text, so it can be saved to a file.',
+      parameters: {},
+      run(_args, context) {
+        return serializePcb(requirePcb(context))
+      },
+    },
+    {
+      name: 'protean_diff',
+      description:
+        'Compare two revisions of the schematic and report what changed, separating document changes (parts added, removed, moved or revalued) from meaning changes (a pin moved to another net, a net split, merged or renamed).',
+      parameters: {
+        before: { type: 'string', description: 'An earlier design as JSON text, typically from protean_export.' },
+        after: { type: 'string', description: 'A later design as JSON text; omit to compare against the design open in this session.' },
+      },
+      run(args, context) {
+        const beforeText = optionalString(args, 'before')
+        const afterText = optionalString(args, 'after')
+        if (beforeText === undefined && afterText === undefined) {
+          throw new Error('pass at least one design to compare, as JSON text: before, after, or both')
+        }
+        const state = sessions.get(context.sessionKey)
+        const current = state?.journal.current()
+        const before = beforeText === undefined ? current : parseDesign(beforeText)
+        const after = afterText === undefined ? current : parseDesign(afterText)
+        if (!before || !after) {
+          throw new Error('no design is open in this session; pass both before and after as JSON text')
+        }
+        return formatDesignDiff(diffDesigns(before, after))
       },
     },
     {
@@ -631,7 +775,7 @@ export function createToolSpecs(): ToolSpec[] {
       },
       run(args, context) {
         const design = parseDesign(requireString(args, 'design'))
-        const state: SessionState = { journal: createJournal(design), title: 'imported' }
+        const state: SessionState = { journal: createJournal(design), title: 'imported', pcb: null }
         putState(context, state)
         return `Imported a design. ${statusLine(state)}`
       },

@@ -26,7 +26,7 @@ const run = async (name, args = {}) => {
   return await tool.run(args, context)
 }
 
-check('the catalogue is exported', tools.length >= 24, `${tools.length} tools`)
+check('the catalogue is exported', tools.length >= 29, `${tools.length} tools`)
 
 resetSessions()
 check('a new design opens', (await run('protean_new')).includes('empty schematic'))
@@ -76,6 +76,25 @@ check('the digest is machine readable', digest.parts === 4, `${digest.parts} par
 await run('protean_add_part', { symbol: 'C', x: 400, y: 400, ref: 'C1', value: '100n' })
 const routed = await run('protean_route', { fromRef: 'R2', fromPin: '2', toRef: 'C1', toPin: '1' })
 check('the obstacle router places a route', routed.startsWith('Routed'), routed.split('.')[0])
+
+const before = exported
+await run('protean_update_part', { ref: 'R1', value: '12k' })
+const diff = await run('protean_diff', { before })
+check('the design diff separates document changes', diff.includes('R1'), diff.split('\n')[0])
+
+await run('protean_pcb_from_design')
+const pcbStatus = await run('protean_pcb_status')
+check('a pcb is built from the schematic', /\d+ footprint\(s\)/.test(pcbStatus), pcbStatus.split(';')[0])
+
+const pcbRouted = await run('protean_pcb_route', {
+  fromRef: 'R1',
+  fromPad: '1',
+  toRef: 'R1',
+  toPad: '2',
+})
+check('the pcb router draws a track', pcbRouted.startsWith('Routed'), pcbRouted.split('.')[0])
+check('the session pcb passes its rule check', /error\(s\)/.test(await run('protean_pcb_check')))
+check('the pcb exports as json', JSON.parse(await run('protean_pcb_export')).version === 1)
 
 const placed = await run('protean_autoplace')
 check('auto placement runs', placed.includes('Placed 5 part'), placed.split('.')[0])

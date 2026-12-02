@@ -1,11 +1,12 @@
 /**
  * Design rule check for the PCB document.
  *
- * The PcbDesign carries no net assignment, so every rule here is geometric:
- * copper that is too close, copper that touches, copper that leaves the board
- * and track ends that connect to nothing. Two tracks that meet at a shared
- * endpoint are treated as one continuous route; any other same-layer contact
- * is reported as a short.
+ * Pads and tracks may carry an optional net name. Where both copper items
+ * declare the same net they are one electrical node, so clearance and short
+ * rules between them are skipped. When either net is unknown the check stays
+ * conservative: ownership is never guessed, and the geometry decides. Two
+ * tracks that meet at a shared endpoint are still treated as one continuous
+ * route.
  *
  * @module protean/engine/pcb/drc
  */
@@ -87,17 +88,18 @@ export const PCB_RULE_CATALOG: ReadonlyArray<{
   {
     rule: 'track-clearance',
     severity: 'error',
-    title: 'Two tracks on one layer are closer than the clearance limit',
+    title:
+      'Two tracks on one layer are closer than the clearance limit, unless they share a known net',
   },
   {
     rule: 'track-pad-clearance',
     severity: 'error',
-    title: 'A track passes too close to a pad on its layer',
+    title: 'A track passes too close to a pad on its layer, unless they share a known net',
   },
   {
     rule: 'track-short',
     severity: 'error',
-    title: 'Two tracks on one layer touch or overlap',
+    title: 'Two tracks on one layer touch or overlap, unless they share a known net',
   },
   { rule: 'track-off-board', severity: 'error', title: 'A track leaves the board outline' },
   {
@@ -177,6 +179,10 @@ export function checkPcb(pcb: PcbDesign, rules: Partial<PcbRules> = {}): PcbChec
     for (let j = i + 1; j < pcb.tracks.length; j += 1) {
       const second = pcb.tracks[j]
       if (first.layer !== second.layer) continue
+      // Two tracks that declare the same net are one electrical node, so their
+      // copper may join or run close. A missing net keeps the conservative
+      // checks below: unknown ownership is never treated as same-net.
+      if (sameKnownNet(first, second)) continue
       const gap = trackCopperGap(first, second)
       if (gap <= 0) {
         if (isSharedEndpointJoint(first, second)) continue
@@ -202,6 +208,9 @@ export function checkPcb(pcb: PcbDesign, rules: Partial<PcbRules> = {}): PcbChec
   for (const track of pcb.tracks) {
     for (const pad of pads) {
       if (pad.layer !== track.layer) continue
+      // A track that declares the pad's net has reached a connection target
+      // rather than passing copper; the unknown-net case stays conservative.
+      if (sameKnownNet(track, pad)) continue
       // A track that terminates inside a pad has reached its connection
       // target; clearance is about copper passing by, not copper joining.
       if (padContainsPoint(pad, track.a) || padContainsPoint(pad, track.b)) continue
@@ -250,6 +259,11 @@ function resolveRules(rules: Partial<PcbRules>): PcbRules {
     minDrill: pick(rules.minDrill, DEFAULT_PCB_RULES.minDrill),
     minWidth: pick(rules.minWidth, DEFAULT_PCB_RULES.minWidth),
   }
+}
+
+/** True when both copper items declare the same, known net. */
+function sameKnownNet(first: { net?: string }, second: { net?: string }): boolean {
+  return first.net !== undefined && second.net !== undefined && first.net === second.net
 }
 
 /** Edge to edge distance between two track segments' copper. */

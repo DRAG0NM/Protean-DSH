@@ -56,6 +56,8 @@ export interface PcbPad {
   size: PcbPadSize
   layer: PcbLayer
   shape: PadShape
+  /** Net this pad belongs to; absent means the net is unknown. */
+  net?: string
 }
 
 export interface PcbFootprint {
@@ -75,6 +77,8 @@ export interface PcbTrack {
   b: Point
   /** Copper width in ticks. */
   width: number
+  /** Net this track belongs to; absent means the net is unknown. */
+  net?: string
 }
 
 export interface PcbVia {
@@ -105,6 +109,8 @@ export interface ResolvedPad {
   size: PcbPadSize
   layer: PcbLayer
   shape: PadShape
+  /** Net the pad belongs to; absent means the net is unknown. */
+  net?: string
 }
 
 /** Structural problem in a PCB document; same shape as a design problem. */
@@ -148,19 +154,28 @@ export function placePad(footprint: PcbFootprint, pad: PcbPad): Point {
   return { x: origin.x + offset.x, y: origin.y + offset.y }
 }
 
+/**
+ * Resolve one footprint pad to board coordinates. The pad's net is copied
+ * through, so callers that reason about copper ownership see it.
+ */
+export function resolvePad(footprint: PcbFootprint, pad: PcbPad): ResolvedPad {
+  return {
+    ref: footprint.ref,
+    id: pad.id,
+    at: placePad(footprint, pad),
+    size: { ...pad.size },
+    layer: pad.layer,
+    shape: pad.shape,
+    ...(pad.net === undefined ? {} : { net: pad.net }),
+  }
+}
+
 /** Every pad of every footprint, resolved to board coordinates. */
 export function listPads(pcb: PcbDesign): ResolvedPad[] {
   const pads: ResolvedPad[] = []
   for (const footprint of pcb.footprints) {
     for (const pad of footprint.pads) {
-      pads.push({
-        ref: footprint.ref,
-        id: pad.id,
-        at: placePad(footprint, pad),
-        size: { ...pad.size },
-        layer: pad.layer,
-        shape: pad.shape,
-      })
+      pads.push(resolvePad(footprint, pad))
     }
   }
   return pads
@@ -260,6 +275,10 @@ export function validatePcb(input: unknown): { ok: boolean; problems: PcbProblem
         if (!isPadShape(pad.shape)) {
           report(`${padPath}.shape`, 'must be "rect" or "circle"')
         }
+        const net = pad.net
+        if (net !== undefined && (typeof net !== 'string' || net.length === 0)) {
+          report(`${padPath}.net`, 'must be a non-empty string when present')
+        }
       })
     })
   }
@@ -300,6 +319,10 @@ export function validatePcb(input: unknown): { ok: boolean; problems: PcbProblem
       const width = entry.width
       if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0) {
         report(`${path}.width`, 'must be a positive number of ticks')
+      }
+      const net = entry.net
+      if (net !== undefined && (typeof net !== 'string' || net.length === 0)) {
+        report(`${path}.net`, 'must be a non-empty string when present')
       }
     })
   }
@@ -385,6 +408,9 @@ export function canonicalizePcb(pcb: PcbDesign): PcbDesign {
           size: { w: roundTick(pad.size.w), h: roundTick(pad.size.h) },
           layer: pad.layer,
           shape: pad.shape,
+          // Keep documents that never used nets byte-identical to before:
+          // the field only appears when the caller supplied it.
+          ...(pad.net === undefined ? {} : { net: pad.net }),
         }))
         .sort((a, b) => compareNatural(a.id, b.id)),
     }))
@@ -401,6 +427,7 @@ export function canonicalizePcb(pcb: PcbDesign): PcbDesign {
         a: ordered[0],
         b: ordered[1],
         width: roundTick(track.width),
+        ...(track.net === undefined ? {} : { net: track.net }),
       }
     })
     .sort(

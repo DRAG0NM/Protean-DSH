@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.2.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.3.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -26,11 +26,12 @@ Protean 給 DeepSeek Harness（DSH）裡的 agent 一個能讀、能改、能檢
 | 檢查 | 未連接引腳、輸出衝突、標籤與電源名稱衝突、單引腳網路與浮空網路、超出圖面的引腳 |
 | 複核 | 去耦電容、LED 限流、浮空輸入、未使用的 IC 引腳、未命名網路、沒有值的元件 |
 | 佈局 | 無重疊的網格擺放、避開障礙物的正交佈線 |
-| PCB | 板、封裝、焊盤、走線與過孔的文件；銅箔間距與短路 DRC；雙層渲染 |
+| PCB | 板、封裝、焊盤、走線與過孔的文件；網表匯入到佔位封裝；依網路佈線並檢查間距；雙層渲染 |
+| Diff | 比較兩個修訂：元件的新增、刪除、移動與改值，以及引腳在不同網路之間遷移 |
 | 輸出 | BOM（表格或 CSV）、獨立 SVG 渲染、正規化 JSON 匯出 |
 | 編輯 | 不可變編輯、整份文件復原與重做、匯入與匯出 |
 
-引擎目前**還**不能放置或佈線 PCB（文件模型、規則檢查與渲染已經就位），也不能從廠商 `.LIB` 匯入元件庫或驅動商業 EDA 套件。這些是下一步，不是已經做到的功能。
+引擎目前**還**沒有真正的封裝庫（板子是用原理圖符號引腳推導出的佔位封裝搭起來的），也不能從廠商 `.LIB` 匯入元件庫或驅動商業 EDA 套件。這些是下一步，不是已經做到的功能。
 
 ## 安裝
 
@@ -70,8 +71,13 @@ dsh plugin --profile web add .
 | `protean_route` | 繞過符號本體為一條連接佈線 |
 | `protean_bom` | 彙總 BOM，表格或 CSV |
 | `protean_render` | 渲染為獨立 SVG 文件 |
-| `protean_pcb_check` | 校驗一份 PCB 文件並執行它的設計規則檢查 |
+| `protean_pcb_from_design` | 依原理圖的網路建置 PCB，使用佔位封裝 |
+| `protean_pcb_status` | 回報目前工作階段裡建置的板子 |
+| `protean_pcb_route` | 在板子上為兩個焊盤之間的連接佈線，避開其他網路 |
+| `protean_pcb_check` | 對目前工作階段的板子或指定文件執行設計規則檢查 |
 | `protean_pcb_render` | 把一份 PCB 文件渲染為獨立 SVG 文件 |
+| `protean_pcb_export` | 把板子以正規化 JSON 文字回傳 |
+| `protean_diff` | 比較兩個修訂，把文件變更與連通性變更分開 |
 | `protean_export` | 回傳整份設計的正規化 JSON 文字 |
 | `protean_import` | 用匯出的文件取代目前設計 |
 | `protean_undo`、`protean_redo` | 在編輯歷史裡前後走 |
@@ -132,7 +138,8 @@ npm run check      # all of the above
 ## 路線圖
 
 - 元件庫：把廠商 `.LIB` 讀進符號模型，含引腳對應與屬性。
-- PCB 創作：在既有的文件與規則檢查之上，做封裝放置與互動式佈線。
+- 真實封裝：帶焊盤形狀與佔地範圍的封裝庫，取代目前的佔位封裝。
+- PCB 創作：在現有規則檢查之上做互動式封裝放置、過孔與多層佈線。
 - 佈局輔助：具連通性感知的擺放，以及同時避開其他引腳與既有導線的佈線。
 - 模擬與韌體：激勵、網路取樣、編譯往返。
 - 與 Proteus（Labcenter）套件的原生橋，讓這裡畫的圖能在那裡開啟、模擬、投產。

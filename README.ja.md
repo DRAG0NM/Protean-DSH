@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.2.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.3.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -26,11 +26,12 @@ Protean は、DeepSeek Harness（DSH）上の agent に、読み・編集し・�
 | チェック | 未接続ピン、出力の衝突、ラベルと電源名の衝突、単一ピン／浮きネット、シート外のピン |
 | レビュー | デカップリングコンデンサ、LED の電流制限、フローティング入力、未使用の IC ピン、名前の付いていないネット、値のない部品 |
 | レイアウト | 重なりのないグリッド配置、障害物を避ける直交配線 |
-| PCB | 基板、フットプリント、パッド、トラック、ビアの文書；銅箔クリアランスと短絡 DRC；2 層レンダリング |
+| PCB | 基板、フットプリント、パッド、トラック、ビアの文書；ネットリストをプレースホルダーフットプリントへ取り込み；ネットを考慮した配線とクリアランスチェック；2 層レンダリング |
+| Diff | 2 つのリビジョンを比較：部品の追加・削除・移動・値変更、およびピンのネット間移動 |
 | 出力 | BOM（表または CSV）、単体 SVG レンダリング、正規化 JSON エクスポート |
 | 編集 | イミュータブル編集、文書全体単位の undo／redo、インポートとエクスポート |
 
-エンジンはまだ、PCB の配置や配線（文書モデル、規則チェック、レンダラーはすでにあります）、ベンダーの `.LIB` からのデバイスライブラリ取り込み、商用 EDA スイートの操作には対応していません。これらは次のステップであり、現時点の機能ではありません。
+エンジンはまだ、本物のフットプリントライブラリ（基板は原理図のシンボルピンから起こしたプレースホルダーフットプリントです）、ベンダーの `.LIB` からのデバイスライブラリ取り込み、商用 EDA スイートの操作には対応していません。これらは次のステップであり、現時点の機能ではありません。
 
 ## インストール
 
@@ -70,8 +71,13 @@ dsh plugin --profile web add .
 | `protean_route` | シンボル本体を避けて接続を配線する |
 | `protean_bom` | 部品を BOM にまとめる（表または CSV） |
 | `protean_render` | シートを単体の SVG 文書としてレンダリングする |
-| `protean_pcb_check` | PCB 文書を検証し、設計規則チェックを実行する |
+| `protean_pcb_from_design` | 原理図のネットから、プレースホルダーフットプリント付きの PCB を構築する |
+| `protean_pcb_status` | このセッションで構築した基板を報告する |
+| `protean_pcb_route` | 基板上でパッド間の接続を、他のネットを避けて配線する |
+| `protean_pcb_check` | セッションの基板または指定した文書に対して設計規則チェックを実行する |
 | `protean_pcb_render` | PCB 文書を単体の SVG 文書としてレンダリングする |
+| `protean_pcb_export` | 基板を正規化 JSON テキストとして返す |
+| `protean_diff` | 2 つのリビジョンを比較し、文書の変更と接続性の変更を切り分ける |
 | `protean_export` | 設計全体を正規化 JSON テキストとして返す |
 | `protean_import` | 開いている設計をエクスポート済み文書で置き換える |
 | `protean_undo`, `protean_redo` | 編集履歴を行き来する |
@@ -132,7 +138,8 @@ npm run check      # all of the above
 ## ロードマップ
 
 - デバイスライブラリ：ベンダーの `.LIB` をシンボルモデルに読み込み、ピンマッピングとプロパティを扱う。
-- PCB 作成：既存の文書モデルと規則チェックの上に、フットプリント配置とインタラクティブ配線を載せる。
+- 本物のフットプリント：パッド形状とコートヤードを備えたフットプリントライブラリで、現在のプレースホルダーフットプリントを置き換える。
+- PCB 作成：現在の規則チェックの上に、インタラクティブなフットプリント配置、ビア、多層配線を載せる。
 - レイアウト支援：接続性を踏まえた配置と、他のピンや既存の配線も避ける配線。
 - シミュレーションとファームウェア：刺激入力、ネットのサンプリング、コンパイラとの往復。
 - Proteus（Labcenter）スイートへのネイティブブリッジ。ここで描いたシートをあちらで開き、シミュレーションし、製造できるようにする。

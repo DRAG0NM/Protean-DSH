@@ -9,6 +9,7 @@ import {
   listPads,
   parsePcb,
   placePad,
+  resolvePad,
   serializePcb,
   validatePcb,
 } from './index.ts'
@@ -21,8 +22,9 @@ function track(
   b: Point,
   width = 10,
   layer: 'top' | 'bottom' = 'top',
+  net?: string,
 ): PcbTrack {
-  return { id, layer, a, b, width }
+  return { id, layer, a, b, width, ...(net === undefined ? {} : { net }) }
 }
 
 function via(at: Point, drill = 20, pad = 30): PcbVia {
@@ -245,4 +247,128 @@ test('parsing rejects malformed input with a design error', () => {
   assert.throws(() => parsePcb('not json'), /not valid JSON/)
   assert.throws(() => parsePcb({ version: 2 }), /invalid pcb/)
   assert.throws(() => assertPcb({}), /invalid pcb/)
+})
+
+test('net is validated when present', () => {
+  const emptyPadNet = validatePcb(
+    pcb({
+      footprints: [
+        {
+          ref: 'U1',
+          at: { x: 0, y: 0 },
+          pads: [
+            {
+              id: '1',
+              at: { x: 0, y: 0 },
+              size: { w: 10, h: 10 },
+              layer: 'top',
+              shape: 'rect',
+              net: '',
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  assert.equal(emptyPadNet.ok, false)
+  assert.ok(emptyPadNet.problems.some((problem) => problem.path === 'footprints[0].pads[0].net'))
+
+  const emptyTrackNet = validatePcb(
+    pcb({ tracks: [track('T1', { x: 0, y: 0 }, { x: 100, y: 0 }, 10, 'top', '')] }),
+  )
+  assert.equal(emptyTrackNet.ok, false)
+  assert.ok(emptyTrackNet.problems.some((problem) => problem.path === 'tracks[0].net'))
+
+  const wrongType = validatePcb(
+    pcb({
+      tracks: [
+        { id: 'T1', layer: 'top', a: { x: 0, y: 0 }, b: { x: 100, y: 0 }, width: 10, net: null },
+      ],
+    }),
+  )
+  assert.equal(wrongType.ok, false)
+  assert.ok(wrongType.problems.some((problem) => problem.path === 'tracks[0].net'))
+
+  const valid = pcb({
+    footprints: [
+      {
+        ref: 'U1',
+        at: { x: 0, y: 0 },
+        pads: [
+          {
+            id: '1',
+            at: { x: 0, y: 0 },
+            size: { w: 10, h: 10 },
+            layer: 'top',
+            shape: 'rect',
+            net: 'OUT',
+          },
+        ],
+      },
+    ],
+    tracks: [track('T1', { x: 0, y: 0 }, { x: 100, y: 0 }, 10, 'top', 'OUT')],
+  })
+  assert.deepEqual(validatePcb(valid), { ok: true, problems: [] })
+})
+
+test('net survives canonicalization and serialization', () => {
+  const design = pcb({
+    footprints: [
+      {
+        ref: 'U1',
+        at: { x: 100, y: 100 },
+        pads: [
+          {
+            id: '1',
+            at: { x: 0, y: 0 },
+            size: { w: 20, h: 20 },
+            layer: 'top',
+            shape: 'rect',
+            net: 'OUT',
+          },
+        ],
+      },
+    ],
+    tracks: [track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 10, 'top', 'OUT')],
+  })
+  const canonical = canonicalizePcb(design)
+  assert.equal(canonical.footprints[0].pads[0].net, 'OUT')
+  assert.equal(canonical.tracks[0].net, 'OUT')
+
+  const text = serializePcb(design)
+  // The net is appended after the pad's shape and after the track's width.
+  assert.ok(text.includes('"shape": "rect",\n          "net": "OUT"'))
+  assert.ok(text.includes('"width": 10,\n      "net": "OUT"'))
+
+  const parsed = parsePcb(text)
+  assert.equal(parsed.footprints[0].pads[0].net, 'OUT')
+  assert.equal(parsed.tracks[0].net, 'OUT')
+  assert.equal(serializePcb(parsed), text)
+})
+
+test('documents without nets keep their canonical shape', () => {
+  const design = pcb({ tracks: [track('T1', { x: 0, y: 0 }, { x: 100, y: 0 })] })
+  const canonical = canonicalizePcb(design)
+  assert.equal(Object.hasOwn(canonical.tracks[0], 'net'), false)
+  assert.ok(!serializePcb(design).includes('"net"'))
+})
+
+test('resolved pads carry the net', () => {
+  const footprint = {
+    ref: 'U1',
+    at: { x: 100, y: 200 },
+    pads: [
+      {
+        id: '1',
+        at: { x: 0, y: 0 },
+        size: { w: 10, h: 10 },
+        layer: 'top',
+        shape: 'rect',
+        net: 'VCC',
+      },
+    ],
+  }
+  const pads = listPads(pcb({ footprints: [footprint] }))
+  assert.equal(pads[0].net, 'VCC')
+  assert.equal(resolvePad(footprint, footprint.pads[0]).net, 'VCC')
 })

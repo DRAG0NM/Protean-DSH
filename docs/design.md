@@ -203,6 +203,61 @@ touch on the same layer are always a short, with one exemption for a continuous
 route that only shares an endpoint. Supporting same-net T junctions needs a net
 field on the document first; the check should not guess.
 
+## Copper knows its net, but never guesses
+
+A PCB document carries a net name on every pad and every track. The field is
+optional and `undefined` means *unknown*, which is the important half of the
+design.
+
+Unknown is not a synonym for "matches anything". Every rule that can be relaxed
+by a shared net is relaxed only when **both** sides carry the same known name:
+
+- two tracks on one layer that touch are a short, unless they share a known net;
+- two tracks closer than the clearance are reported, unless they share a known
+  net;
+- a track hugging its own pad is a connection, not a clearance problem.
+
+If either side is unknown, the strict behaviour stays. A document that lost its
+net information — stripped by a converter, hand-edited, produced by an older
+version — must not silently pass a rule check because everything became
+"possibly the same net". Being quietly wrong is worse than being noisy.
+
+The netlist import is a bootstrap, and says so: it creates one placeholder
+footprint per schematic part, lays the pads out from the symbol's pin count and
+assigns the nets that the netlist already knows. It is not a real footprint
+library, and it is not pretending to be one — but it is enough to produce a board
+whose copper carries the right nets, which is what the rule check and the router
+need.
+
+Routing reuses the schematic router rather than growing a second one. The
+obstacle model is the adapter: other-net tracks become segments inflated by half
+a track width plus the clearance, other-net pads become rectangles inflated the
+same way, and same-net copper is simply not an obstacle. One algorithm now serves
+two documents, which is the payoff of keeping the router free of schematic
+concepts.
+
+## Diffs are first class
+
+If a circuit is data, two circuits can be compared, and a change can be reviewed
+instead of merely observed. `engine/diff/` compares two `Design` documents and
+reports two different kinds of change:
+
+- **document changes** — a part was added, removed, moved, rotated, mirrored or
+  revalued;
+- **meaning changes** — a pin moved from one net to another, nets were split,
+  merged or renamed.
+
+They are reported separately because they answer different questions. Moving a
+part does not change what the circuit does; moving a pin from `OUT` to `GND`
+does. `connectivityChanged` is the single flag a reviewer or an agent can gate on
+before reading the details.
+
+The rename case is where a naive implementation embarrasses itself. Renaming
+`OUT` to `OUTPUT` changes every pin's net name; compared literally it looks like a
+net was deleted and another created, with every pin on it rewritten. The diff
+compares pin *sets* first: if a net after the change holds exactly the pins that
+some net held before, only its name differs, and it is reported as a rename.
+
 ## Testing
 
 `src/**/*.test.ts` runs against the TypeScript sources; Node strips the types,

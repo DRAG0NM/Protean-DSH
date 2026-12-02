@@ -32,8 +32,9 @@ function track(
   b: Point,
   width = 10,
   layer: 'top' | 'bottom' = 'top',
+  net?: string,
 ): PcbTrack {
-  return { id, layer, a, b, width }
+  return { id, layer, a, b, width, ...(net === undefined ? {} : { net }) }
 }
 
 function via(at: Point, drill = 20, pad = 30): PcbVia {
@@ -46,8 +47,9 @@ function pad(
   size: { w: number; h: number },
   layer: 'top' | 'bottom' = 'top',
   shape: 'rect' | 'circle' = 'rect',
+  net?: string,
 ): PcbPad {
-  return { id, at, size, layer, shape }
+  return { id, at, size, layer, shape, ...(net === undefined ? {} : { net }) }
 }
 
 function findings(
@@ -375,4 +377,114 @@ test('every reported rule is documented in the catalogue', () => {
       `expected the messy board to trigger ${entry.rule}`,
     )
   }
+})
+
+test('same-net tracks may touch on one layer', () => {
+  const design = pcb({
+    tracks: [
+      track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 10, 'top', 'OUT'),
+      track('T2', { x: 100, y: 110 }, { x: 400, y: 110 }, 10, 'top', 'OUT'),
+    ],
+    vias: [
+      via({ x: 100, y: 100 }),
+      via({ x: 400, y: 100 }),
+      via({ x: 100, y: 110 }),
+      via({ x: 400, y: 110 }),
+    ],
+  })
+  const result = checkPcb(design, RULES)
+  assert.equal(findings(result, 'track-short').length, 0)
+  assert.equal(findings(result, 'track-clearance').length, 0)
+  assert.deepEqual(result.issues, [])
+})
+
+test('different-net tracks touching is still a short', () => {
+  const design = pcb({
+    tracks: [
+      track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 10, 'top', 'OUT'),
+      track('T2', { x: 100, y: 110 }, { x: 400, y: 110 }, 10, 'top', 'GND'),
+    ],
+    vias: [
+      via({ x: 100, y: 100 }),
+      via({ x: 400, y: 100 }),
+      via({ x: 100, y: 110 }),
+      via({ x: 400, y: 110 }),
+    ],
+  })
+  const result = checkPcb(design, RULES)
+  assert.equal(findings(result, 'track-short').length, 1)
+})
+
+test('same-net tracks may run closer than the clearance limit', () => {
+  const design = pcb({
+    tracks: [
+      track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 10, 'top', 'OUT'),
+      track('T2', { x: 100, y: 117 }, { x: 400, y: 117 }, 10, 'top', 'OUT'),
+    ],
+    vias: [
+      via({ x: 100, y: 100 }),
+      via({ x: 400, y: 100 }),
+      via({ x: 100, y: 117 }),
+      via({ x: 400, y: 117 }),
+    ],
+  })
+  // Copper gap is 7 ticks, below the 8 tick minimum, but both nets are known
+  // and equal, so the pair is exempt.
+  const result = checkPcb(design, RULES)
+  assert.equal(findings(result, 'track-clearance').length, 0)
+  assert.equal(findings(result, 'track-short').length, 0)
+  assert.deepEqual(result.issues, [])
+})
+
+test('a track with an unknown net is not exempted by a same-net partner', () => {
+  const vias = [
+    via({ x: 100, y: 100 }),
+    via({ x: 400, y: 100 }),
+    via({ x: 100, y: 110 }),
+    via({ x: 400, y: 110 }),
+  ]
+  const touching = pcb({
+    tracks: [
+      track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 10, 'top', 'OUT'),
+      track('T2', { x: 100, y: 110 }, { x: 400, y: 110 }, 10, 'top'),
+    ],
+    vias,
+  })
+  assert.equal(findings(checkPcb(touching, RULES), 'track-short').length, 1)
+
+  const nearVias = [
+    via({ x: 100, y: 100 }),
+    via({ x: 400, y: 100 }),
+    via({ x: 100, y: 117 }),
+    via({ x: 400, y: 117 }),
+  ]
+  const near = pcb({
+    tracks: [
+      track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 10, 'top', 'OUT'),
+      track('T2', { x: 100, y: 117 }, { x: 400, y: 117 }, 10, 'top'),
+    ],
+    vias: nearVias,
+  })
+  assert.equal(findings(checkPcb(near, RULES), 'track-clearance').length, 1)
+})
+
+test('a track may run close to a pad on its own net', () => {
+  const RECT_RULES: PcbRules = { minClearance: 10, minDrill: 12, minWidth: 6 }
+  const routed = (padNet?: string): PcbDesign =>
+    pcb({
+      tracks: [track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 10, 'top', 'OUT')],
+      vias: [via({ x: 100, y: 100 }), via({ x: 400, y: 100 })],
+      footprints: [
+        {
+          ref: 'U1',
+          at: { x: 0, y: 0 },
+          pads: [pad('1', { x: 250, y: 124 }, { w: 20, h: 20 }, 'top', 'rect', padNet)],
+        },
+      ],
+    })
+  // Pad top edge 114, track copper edge 105: a 9 tick gap normally fails.
+  assert.deepEqual(checkPcb(routed('OUT'), RECT_RULES).issues, [])
+  // A different or unknown pad net keeps the conservative clearance check.
+  assert.equal(findings(checkPcb(routed('GND'), RECT_RULES), 'track-pad-clearance').length, 1)
+  assert.equal(findings(checkPcb(routed(), RECT_RULES), 'track-pad-clearance').length, 1)
 })

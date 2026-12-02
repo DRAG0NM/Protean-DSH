@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.2.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.3.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -26,11 +26,12 @@ Protean 给 DeepSeek Harness（DSH）里的 agent 一个能读、能改、能校
 | 检查 | 未连接引脚、输出冲突、标签与电源名冲突、单引脚网络与空网络、器件越界 |
 | 复核 | 去耦电容、LED 限流、悬空输入、未使用的 IC 引脚、未命名网络、未设值的器件 |
 | 布局 | 无重叠的网格摆放、避开障碍物的正交布线 |
-| PCB | 板、封装、焊盘、走线与过孔的文档；铜箔间距与短路 DRC；双层渲染 |
+| PCB | 板、封装、焊盘、走线与过孔的文档；网表导入到占位封装；按网络布线并检查间距；双层渲染 |
+| Diff | 比较两个修订：器件的新增、删除、移动与改值，以及引脚在不同网络之间迁移 |
 | 输出 | BOM（表格或 CSV）、独立 SVG 渲染、规范化 JSON 导出 |
 | 编辑 | 不可变编辑、整文档撤销重做、导入与导出 |
 
-引擎目前**还**不能放置或布线 PCB（文档模型、规则检查和渲染已经就位），也不能从厂商 `.LIB` 导入器件库或驱动商业 EDA 套件。这些是下一步，不是已经做到的。
+引擎目前**还**没有真正的封装库（板子是用原理图符号引脚推导出的占位封装搭起来的），也不能从厂商 `.LIB` 导入器件库或驱动商业 EDA 套件。这些是下一步，不是已经做到的。
 
 ## 安装
 
@@ -70,8 +71,13 @@ dsh plugin --profile web add .
 | `protean_route` | 绕过符号本体为一条连接布线 |
 | `protean_bom` | 汇总 BOM，表格或 CSV |
 | `protean_render` | 渲染为独立 SVG 文档 |
-| `protean_pcb_check` | 校验一份 PCB 文档并跑它的设计规则检查 |
+| `protean_pcb_from_design` | 根据原理图的网络构建 PCB，使用占位封装 |
+| `protean_pcb_status` | 报告当前会话里构建的板子 |
+| `protean_pcb_route` | 在板子上为两个焊盘之间的连接布线，避开其它网络 |
+| `protean_pcb_check` | 对当前会话的板子或给定文档跑设计规则检查 |
 | `protean_pcb_render` | 把一份 PCB 文档渲染为独立 SVG 文档 |
+| `protean_pcb_export` | 把板子作为规范化 JSON 文本返回 |
+| `protean_diff` | 比较两个修订，把文档改动与连通性改动分开 |
 | `protean_export` | 返回整份设计的规范化 JSON 文本 |
 | `protean_import` | 用导出的文档替换当前设计 |
 | `protean_undo`、`protean_redo` | 在编辑历史里前后走 |
@@ -132,7 +138,8 @@ npm run check      # 以上全部
 ## 路线图
 
 - 器件库：把厂商 `.LIB` 读进符号模型，含引脚映射与属性。
-- PCB 创作：在既有文档与规则检查之上，做封装放置与交互式布线。
+- 真实封装：带焊盘形状与占地范围的封装库，取代当前的占位封装。
+- PCB 创作：在现有规则检查之上做交互式封装放置、过孔与多层布线。
 - 布局辅助：连通性感知的摆放，以及同样避开其它引脚和已有导线的布线。
 - 仿真与固件：激励、网络采样、编译往返。
 - 与 Proteus（Labcenter）套件的原生桥，让这里画的图能在那里打开、仿真、投产。

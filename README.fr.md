@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.2.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.3.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -26,11 +26,12 @@ Le moteur ne dépend ni du Harness ni d'un éditeur. Le plugin DSH est une porte
 | Vérifications | Broches non connectées, conflits de sortie, étiquettes et noms d'alimentation en conflit, nets à une seule broche et nets flottants, broches hors de la feuille |
 | Revue | Condensateurs de découplage, limitation du courant des LED, entrées flottantes, broches d'IC inutilisées, nets sans étiquette, composants sans valeur |
 | Mise en page | Placement sur grille sans chevauchements, routage orthogonal évitant les obstacles |
-| PCB | Document de carte, d'empreintes, de pastilles, de pistes et de vias ; DRC de dégagement du cuivre et de court-circuit ; rendu sur deux couches |
+| PCB | Document de carte, d'empreintes, de pastilles, de pistes et de vias ; import de la netlist dans des empreintes provisoires ; routage tenant compte des nets et vérification des dégagements ; rendu sur deux couches |
+| Diff | Compare deux révisions : composants ajoutés, supprimés, déplacés ou dont la valeur a changé, et broches passant d'un net à l'autre |
 | Sortie | Nomenclature (BOM) sous forme de tableau ou de CSV, rendu SVG autonome, export JSON canonique |
 | Édition | Modifications immuables, annuler/rétablir sur des documents entiers, import et export |
 
-Le moteur ne sait pas encore placer ni router un PCB (le modèle de document, la vérification des règles et le rendu sont en place), ni importer une bibliothèque de composants depuis un fichier `.LIB` de fabricant, ni piloter une suite EDA commerciale. Ce sont les prochaines étapes, pas des fonctionnalités acquises.
+Le moteur ne dispose pas encore d'une vraie bibliothèque d'empreintes (une carte est amorcée à partir des broches des symboles du schéma), n'importe pas de bibliothèque de composants depuis un fichier `.LIB` de fabricant et ne pilote pas de suite EDA commerciale. Ce sont les prochaines étapes, pas des fonctionnalités acquises.
 
 ## Installation
 
@@ -70,8 +71,13 @@ Le paquet déclare `dsh.bundle.patch`, donc `dsh plugin add` le traite comme un 
 | `protean_route` | Route une connexion autour des corps de symboles |
 | `protean_bom` | Regroupe les composants en nomenclature, en tableau ou en CSV |
 | `protean_render` | Rend la feuille sous la forme d'un document SVG autonome |
-| `protean_pcb_check` | Valide un document PCB et exécute sa vérification des règles de conception |
+| `protean_pcb_from_design` | Construit un PCB à partir des nets du schéma, avec des empreintes provisoires |
+| `protean_pcb_status` | Signale la carte construite dans cette session |
+| `protean_pcb_route` | Route une connexion pastille à pastille sur la carte, à l'écart des autres nets |
+| `protean_pcb_check` | Lance la vérification des règles de conception sur la carte de la session ou sur un document donné |
 | `protean_pcb_render` | Rend un document PCB sous forme de document SVG autonome |
+| `protean_pcb_export` | Renvoie la carte sous forme de texte JSON canonique |
+| `protean_diff` | Compare deux révisions en séparant les changements de document des changements de connectivité |
 | `protean_export` | Renvoie toute la conception sous forme de texte JSON canonique |
 | `protean_import` | Remplace la conception ouverte par un document exporté |
 | `protean_undo`, `protean_redo` | Parcourent l'historique des modifications |
@@ -132,7 +138,8 @@ Les tests unitaires importent directement les sources TypeScript : Node retire l
 ## Feuille de route
 
 - Bibliothèques de composants : lire un `.LIB` de fabricant dans le modèle de symboles, avec mappage des broches et propriétés.
-- Création de PCB : placement des empreintes et routage interactif par-dessus le document et la vérification des règles déjà en place.
+- Empreintes réelles : une bibliothèque d'empreintes avec formes de pastilles et courtyards, remplaçant les empreintes provisoires.
+- Création de PCB : placement interactif des empreintes, vias et routage multicouche par-dessus la vérification des règles actuelle.
 - Aide à la mise en page : placement tenant compte de la connectivité, et routage qui évite aussi les autres broches et les fils existants.
 - Simulation et firmware : stimuli, échantillonnage des nets et aller-retour avec un compilateur.
 - Un pont natif vers la suite Proteus (Labcenter), pour qu'une feuille dessinée ici puisse être ouverte, simulée et fabriquée là-bas.
