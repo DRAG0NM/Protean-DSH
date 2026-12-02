@@ -1,6 +1,6 @@
 {
   "name": "@drag0nm/protean",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Circuit design as data: a schematic, netlist and ERC engine that gives DeepSeek Harness agents a native EDA workflow.",
   "license": "MIT",
   "author": "DRAG0NM",

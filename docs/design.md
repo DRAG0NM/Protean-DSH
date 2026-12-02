@@ -19,8 +19,10 @@ that data.
 src/
   engine/     no imports outside src/engine: pure functions over a design
     analysis/   engineer-style review and a machine-readable digest
+    diff/       compare two revisions: document changes vs meaning changes
     layout/     grid placement and obstacle-avoiding orthogonal routing
     pcb/        a second document type: board, pads, tracks, vias, DRC
+    sim/        four-valued combinational evaluation of the logic network
   tools.ts    tool specs, one per capability; no Harness import
   plugin.ts   the only file that imports the Harness, and it only adapts
   mcp/        JSON-RPC over stdio, reusing tools.ts
@@ -257,6 +259,45 @@ The rename case is where a naive implementation embarrasses itself. Renaming
 net was deleted and another created, with every pin on it rewritten. The diff
 compares pin *sets* first: if a net after the change holds exactly the pins that
 some net held before, only its name differs, and it is reported as a rename.
+
+## Simulation is a fixed point, not a clock
+
+`engine/sim/` evaluates a schematic as a combinational logic network. There is no
+time step, no event queue and no delay model: every net carries one of four
+levels, every gate computes from its input nets, and the whole sheet is iterated
+until nothing changes.
+
+That sounds like a toy, and for a real timing-accurate simulation it is. But it
+is the right model for the question an agent usually asks — *does this circuit
+produce what I think, for these input states* — and it has properties a clocked
+simulator does not:
+
+- It is deterministic. The same document and the same stimuli produce the same
+  answer, with no dependence on step size or event ordering.
+- It terminates by construction, in a number of rounds bounded by the number of
+  nets.
+- It is honest about what it does not know, because there is no clock to hide
+  behind.
+
+The four levels matter. `Z` means *nothing drives this net* and `X` means *the
+drive is indeterminate*. They are not the same and they are not interchangeable:
+a floating gate input is `Z` and makes its output `X`, a net with a `0` driver and
+a `1` driver is `X` because it is contended, and a gate whose supply pins are not
+powered is `X` because it cannot be trusted. Collapsing them into one "unknown"
+level would make the findings much less useful.
+
+The fixed point is also how oscillation is detected, and this is the reason the
+loop is not just "iterate a hundred times". Every round records the vector of net
+levels. If a vector repeats while the state is still changing, the circuit has
+entered a cycle — a ring of three inverters, for instance. A real combinational
+circuit cannot oscillate; reporting it as a finding is more useful than spinning
+to a limit and reporting "did not converge", because the finding names the nets
+involved.
+
+Unsupported parts are reported, never guessed at. `NE555` has outputs, but a
+timer model needs time, which this simulator deliberately does not have. It
+produces an `unsupported-part` finding and contributes no drive, so a circuit
+that depends on it shows up as undriven rather than as a plausible wrong answer.
 
 ## Testing
 

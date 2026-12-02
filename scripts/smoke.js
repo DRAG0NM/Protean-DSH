@@ -82,6 +82,9 @@ await run('protean_update_part', { ref: 'R1', value: '12k' })
 const diff = await run('protean_diff', { before })
 check('the design diff separates document changes', diff.includes('R1'), diff.split('\n')[0])
 
+const simulated = await run('protean_simulate')
+check('the simulator evaluates the power nets', /VCC = 1/.test(simulated), simulated.split('\n')[0])
+
 await run('protean_pcb_from_design')
 const pcbStatus = await run('protean_pcb_status')
 check('a pcb is built from the schematic', /\d+ footprint\(s\)/.test(pcbStatus), pcbStatus.split(';')[0])

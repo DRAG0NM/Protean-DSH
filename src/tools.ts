@@ -53,6 +53,7 @@ import {
   diffDesigns,
   digestDesign,
   formatDesignDiff,
+  formatSimulation,
   parsePcb,
   pcbFromDesign,
   renderPcbSvg,
@@ -60,6 +61,7 @@ import {
   routeAll,
   routePcbConnection,
   serializePcb,
+  simulate,
   type PcbDesign,
   type PcbIssue,
 } from './engine/index.ts'
@@ -492,6 +494,49 @@ export function createToolSpecs(): ToolSpec[] {
           ...(majorNetLimit === undefined ? {} : { majorNetLimit }),
         })
         return JSON.stringify(digest, null, 2)
+      },
+    },
+    {
+      name: 'protean_simulate',
+      description:
+        'Evaluate the schematic as a combinational logic network and report the level of every net as 0, 1, X (undetermined) or Z (nothing drives it). Stimuli are LOGICSTATE parts; an unmodelled part is reported rather than guessed at.',
+      parameters: {
+        states: {
+          type: 'string',
+          description:
+            'Stimulus overrides as JSON text, for example {"ST1": "1", "ST2": "0"}. Omitted states keep each LOGICSTATE part\'s logic property.',
+        },
+        maxIterations: { type: 'number', description: 'Iteration limit; 100 by default.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const statesText = optionalString(args, 'states')
+        const maxIterations = optionalNumber(args, 'maxIterations')
+        let states: Record<string, '0' | '1'> | undefined
+        if (statesText !== undefined) {
+          let parsed: unknown
+          try {
+            parsed = JSON.parse(statesText)
+          } catch {
+            throw new Error('the states argument must be JSON text such as {"ST1": "1"}')
+          }
+          if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error(
+              'the states argument must be a JSON object mapping a reference designator to 0 or 1',
+            )
+          }
+          states = {}
+          for (const [ref, value] of Object.entries(parsed as Record<string, unknown>)) {
+            const level = value === '1' || value === 1 ? '1' : value === '0' || value === 0 ? '0' : undefined
+            if (level === undefined) throw new Error(`the state for ${ref} must be 0 or 1`)
+            states[ref] = level
+          }
+        }
+        const result = simulate(state.journal.current(), {
+          ...(states === undefined ? {} : { states }),
+          ...(maxIterations === undefined ? {} : { maxIterations }),
+        })
+        return formatSimulation(result)
       },
     },
     {

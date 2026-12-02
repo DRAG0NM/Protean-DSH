@@ -15,7 +15,7 @@ function harness(): (name: string, args?: Record<string, unknown>) => Promise<st
 
 test('the catalogue is complete and prefixed', () => {
   const specs = createToolSpecs()
-  assert.ok(specs.length >= 29, `expected at least 29 tools, got ${specs.length}`)
+  assert.ok(specs.length >= 30, `expected at least 30 tools, got ${specs.length}`)
   for (const spec of specs) {
     assert.match(spec.name, /^protean_[a-z_]+$/)
     assert.ok(spec.description.length > 20, `${spec.name} needs a real description`)
@@ -275,4 +275,44 @@ test('the diff needs something to compare against', async () => {
   resetSessions()
   const run = harness()
   await assert.rejects(() => run('protean_diff', {}), /pass at least one design/)
+})
+
+test('the simulator evaluates a NAND gate through the tools', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new', { width: 1600, height: 1600 })
+  // A DIP-14 has seven pins per side, so at y=800 its pins run from y=500 to y=1100.
+  await run('protean_add_part', { symbol: '74HC00', x: 700, y: 800, ref: 'U1' })
+  await run('protean_add_part', { symbol: 'PWR_VCC', x: 900, y: 200 })
+  await run('protean_add_part', { symbol: 'PWR_GND', x: 500, y: 1300 })
+  await run('protean_add_part', { symbol: 'LOGICSTATE', x: 100, y: 500, ref: 'ST1' })
+  await run('protean_add_part', { symbol: 'LOGICSTATE', x: 100, y: 600, ref: 'ST2' })
+  await run('protean_add_part', { symbol: 'LOGICPROBE', x: 100, y: 700, ref: 'PR1' })
+  await run('protean_connect', { fromRef: '#PWR1', fromPin: '1', toRef: 'U1', toPin: '14' })
+  await run('protean_connect', { fromRef: '#PWR2', fromPin: '1', toRef: 'U1', toPin: '7' })
+  await run('protean_connect', { fromRef: 'ST1', fromPin: '1', toRef: 'U1', toPin: '1' })
+  await run('protean_connect', { fromRef: 'ST2', fromPin: '1', toRef: 'U1', toPin: '2' })
+  await run('protean_connect', { fromRef: 'U1', fromPin: '3', toRef: 'PR1', toPin: '1' })
+  await run('protean_label', { net: 'OUT', x: 100, y: 700 })
+
+  assert.match(await run('protean_simulate', { states: '{"ST1":"1","ST2":"1"}' }), /OUT = 0/)
+  assert.match(await run('protean_simulate', { states: '{"ST1":"0","ST2":"1"}' }), /OUT = 1/)
+})
+
+test('the simulator reports two stimuli fighting over one net', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'LOGICSTATE', x: 100, y: 100, ref: 'ST1' })
+  await run('protean_add_part', { symbol: 'LOGICSTATE', x: 300, y: 100, ref: 'ST2' })
+  await run('protean_connect', { fromRef: 'ST1', fromPin: '1', toRef: 'ST2', toPin: '1' })
+  const text = await run('protean_simulate', { states: '{"ST1":"0","ST2":"1"}' })
+  assert.match(text, /\[contention\]/)
+})
+
+test('a malformed states argument is rejected', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await assert.rejects(() => run('protean_simulate', { states: 'not json' }), /JSON text/)
 })

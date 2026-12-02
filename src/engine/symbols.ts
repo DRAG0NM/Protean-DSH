@@ -217,6 +217,22 @@ const DEFINITIONS: Record<string, SymbolDefinition> = {
     halfHeight: 20,
     halfWidth: 14,
   }),
+  LOGICSTATE: {
+    name: 'LOGICSTATE',
+    title: 'Logic state stimulus',
+    prefix: 'ST',
+    pins: [pin({ id: '1', name: 'OUT', kind: 'output', x: 0, y: 0, side: 'bottom' })],
+    body: { x1: -60, y1: -90, x2: 60, y2: -20 },
+    pinLength: 0,
+  },
+  LOGICPROBE: {
+    name: 'LOGICPROBE',
+    title: 'Logic probe',
+    prefix: 'PR',
+    pins: [pin({ id: '1', name: 'IN', kind: 'input', x: 0, y: 0, side: 'bottom' })],
+    body: { x1: -60, y1: -90, x2: 60, y2: -20 },
+    pinLength: 0,
+  },
   NE555: dip({
     name: 'NE555',
     title: 'Timer IC',
