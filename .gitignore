@@ -9,6 +9,9 @@ lib/
 coverage/
 *.tsbuildinfo
 
+# Packed artefacts
+*.tgz
+
 # Local scratch
 .tmp/
 .scratch/

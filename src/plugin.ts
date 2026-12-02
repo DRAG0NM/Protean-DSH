@@ -8,7 +8,7 @@
  * @module protean/plugin
  */
 
-import { defineTool, type ToolExec } from '@deepseek-ai/dsh-tools'
+import { defineTool, type ToolExec, type ValueSchema } from '@deepseek-ai/dsh-tools'
 import type { Context } from '@deepseek-ai/cordis'
 import { createToolSpecs, type ToolSpec, type ToolContext } from './tools.ts'
 
@@ -21,14 +21,17 @@ interface ToolResult {
   summary: string
 }
 
-const OUTPUT_SCHEMA = {
+/**
+ * The engine's value schema DSL, not JSON Schema: an object node must state
+ * whether it is open, and it cannot mark properties as required.
+ */
+const OUTPUT_SCHEMA: ValueSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['summary'],
   properties: {
     summary: { type: 'string', description: 'What the call did, and the state it left behind.' },
   },
-} as const
+}
 
 function sessionKey(exec: ToolExec): string {
   return exec.agent?.session.id ?? 'default'

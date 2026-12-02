@@ -15,7 +15,7 @@ function harness(): (name: string, args?: Record<string, unknown>) => Promise<st
 
 test('the catalogue is complete and prefixed', () => {
   const specs = createToolSpecs()
-  assert.ok(specs.length >= 15)
+  assert.ok(specs.length >= 24, `expected at least 24 tools, got ${specs.length}`)
   for (const spec of specs) {
     assert.match(spec.name, /^protean_[a-z_]+$/)
     assert.ok(spec.description.length > 20, `${spec.name} needs a real description`)
@@ -109,4 +109,109 @@ test('an unknown symbol is reported by name', async () => {
     () => run('protean_add_part', { symbol: 'NOPE', x: 0, y: 0 }),
     /unknown symbol "NOPE"/,
   )
+})
+
+test('the review reports an LED straight across the rails', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'PWR_VCC', x: 100, y: 100 })
+  await run('protean_add_part', { symbol: 'LED', x: 100, y: 160, ref: 'D1' })
+  await run('protean_add_part', { symbol: 'PWR_GND', x: 100, y: 220 })
+  await run('protean_connect', { fromRef: '#PWR1', fromPin: '1', toRef: 'D1', toPin: '1' })
+  await run('protean_connect', { fromRef: 'D1', fromPin: '2', toRef: '#PWR2', toPin: '1' })
+
+  const review = await run('protean_review')
+  assert.match(review, /led-without-series-resistor/)
+  assert.match(review, /D1/)
+})
+
+test('the digest is machine readable', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 100, value: '1k' })
+  await run('protean_add_part', { symbol: 'C', x: 300, y: 100, value: '100n' })
+  const digest = JSON.parse(await run('protean_digest')) as {
+    parts: number
+    byPrefix: Array<{ prefix: string; count: number }>
+  }
+  assert.equal(digest.parts, 2)
+  assert.deepEqual(
+    digest.byPrefix.map((entry) => entry.prefix),
+    ['C', 'R'],
+  )
+})
+
+test('auto placement separates parts that were stacked', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 100, ref: 'R1' })
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 100, ref: 'R2' })
+  await run('protean_add_part', { symbol: 'NE555', x: 100, y: 100, ref: 'U1' })
+
+  const placed = await run('protean_autoplace')
+  assert.match(placed, /Placed 3 part/)
+  assert.match(await run('protean_status'), /3 part/)
+})
+
+test('the obstacle-avoiding router draws the connection', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 100, ref: 'R1' })
+  await run('protean_add_part', { symbol: 'R', x: 500, y: 100, ref: 'R2' })
+
+  const routed = await run('protean_route', {
+    fromRef: 'R1',
+    fromPin: '1',
+    toRef: 'R2',
+    toPin: '1',
+  })
+  assert.match(routed, /Routed R1\.1 to R2\.1 with [1-9]\d* segment/)
+  assert.match(await run('protean_netlist'), /R1\.1/)
+})
+
+test('pcb check reports copper that is too close', async () => {
+  resetSessions()
+  const run = harness()
+  const pcb = JSON.stringify({
+    version: 1,
+    board: { width: 400, height: 300 },
+    footprints: [],
+    tracks: [
+      { id: 't1', layer: 'top', a: { x: 20, y: 20 }, b: { x: 200, y: 20 }, width: 10 },
+      { id: 't2', layer: 'top', a: { x: 20, y: 26 }, b: { x: 200, y: 26 }, width: 10 },
+    ],
+    vias: [],
+  })
+  const report = await run('protean_pcb_check', { pcb })
+  assert.match(report, /error\(s\)/)
+  assert.match(report, /track-short|track-clearance/)
+})
+
+test('pcb render draws both layers', async () => {
+  resetSessions()
+  const run = harness()
+  const pcb = JSON.stringify({
+    version: 1,
+    board: { width: 400, height: 300 },
+    footprints: [],
+    tracks: [
+      { id: 't1', layer: 'top', a: { x: 20, y: 20 }, b: { x: 200, y: 20 }, width: 10 },
+      { id: 't2', layer: 'bottom', a: { x: 20, y: 120 }, b: { x: 200, y: 120 }, width: 10 },
+    ],
+    vias: [],
+  })
+  const svg = await run('protean_pcb_render', { pcb })
+  assert.ok(svg.startsWith('<svg'))
+  assert.ok(svg.includes('data-layer="top"'))
+  assert.ok(svg.includes('data-layer="bottom"'))
+})
+
+test('a malformed pcb document is rejected with a message', async () => {
+  resetSessions()
+  const run = harness()
+  await assert.rejects(() => run('protean_pcb_check', { pcb: '{"version":1}' }), /invalid|must|expected/i)
 })

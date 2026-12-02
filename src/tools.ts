@@ -47,6 +47,16 @@ import {
   type Journal,
   type Mirror,
 } from './engine/index.ts'
+import {
+  autoPlace,
+  checkPcb,
+  digestDesign,
+  parsePcb,
+  renderPcbSvg,
+  reviewDesign,
+  routeAll,
+  type PcbIssue,
+} from './engine/index.ts'
 
 /** What a tool run needs from the caller. */
 export interface ToolContext {
@@ -136,6 +146,13 @@ function describeHistory(state: SessionState): string {
 
 function statusLine(state: SessionState): string {
   return `${formatDesign(state.journal.current())}. ${describeHistory(state)}.`
+}
+
+/** Where a PCB finding points, in the form a reader scans for. */
+function pcbLocation(issue: PcbIssue): string {
+  if (issue.ref) return issue.pad ? ` [${issue.ref}.${issue.pad}]` : ` [${issue.ref}]`
+  if (issue.track) return ` [${issue.track}]`
+  return ''
 }
 
 /** Build the tool catalogue. */
@@ -416,6 +433,166 @@ export function createToolSpecs(): ToolSpec[] {
         const format = optionalString(args, 'format') ?? 'table'
         const bom = buildBom(state.journal.current())
         return format === 'csv' ? bomToCsv(bom) : formatBom(bom)
+      },
+    },
+    {
+      name: 'protean_review',
+      description:
+        'Review the schematic the way an engineer would: a supply pin without a nearby decoupling capacitor, an LED without a series resistor, a floating input, unused IC pins, unlabelled nets and parts without a value. Advisory only; the hard rules are in protean_check.',
+      parameters: {
+        includeInfo: { type: 'boolean', description: 'Include the informational findings; warnings are always included.' },
+        decouplingRadius: { type: 'number', description: 'How far, in ticks, a decoupling capacitor may sit from the supply pin. Default 300.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const includeInfo = optionalBoolean(args, 'includeInfo')
+        const decouplingRadius = optionalNumber(args, 'decouplingRadius')
+        const review = reviewDesign(state.journal.current(), {
+          ...(includeInfo === undefined ? {} : { includeInfo }),
+          ...(decouplingRadius === undefined ? {} : { decouplingRadius }),
+        })
+        if (review.findings.length === 0) {
+          return `No review findings. ${review.summary.parts} part(s), ${review.summary.nets} net(s).`
+        }
+        const lines = [`${review.summary.warnings} warning(s), ${review.summary.infos} info`]
+        for (const finding of review.findings) {
+          const refs = finding.refs.length > 0 ? ` [${finding.refs.join(', ')}]` : ''
+          lines.push(`${finding.severity.padEnd(7)} ${finding.rule}${refs} ${finding.message}`)
+        }
+        return lines.join('\n')
+      },
+    },
+    {
+      name: 'protean_digest',
+      description:
+        'Summarise the schematic as machine-readable JSON: parts per reference prefix, net count, the widest nets, the power nets and how many pins are isolated.',
+      parameters: {
+        majorNetLimit: { type: 'number', description: 'How many of the widest nets to list. Default 10.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const majorNetLimit = optionalNumber(args, 'majorNetLimit')
+        const digest = digestDesign(state.journal.current(), {
+          ...(majorNetLimit === undefined ? {} : { majorNetLimit }),
+        })
+        return JSON.stringify(digest, null, 2)
+      },
+    },
+    {
+      name: 'protean_autoplace',
+      description:
+        'Lay the parts out on a regular grid so that no two symbol bodies overlap and everything stays on the sheet. Existing wiring is dropped by default, because it was routed to the old pin positions and would mean a different connection after the move.',
+      parameters: {
+        grid: { type: 'number', description: 'Grid pitch that part origins snap to, in ticks. Default 10.' },
+        spacing: { type: 'number', description: 'Clear space between neighbouring bodies, in ticks. Default 100.' },
+        margin: { type: 'number', description: 'Space kept to the sheet border, in ticks.' },
+        keepWiring: { type: 'boolean', description: 'Keep existing wires, junctions and labels instead of dropping them.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const grid = optionalNumber(args, 'grid')
+        const spacing = optionalNumber(args, 'spacing')
+        const margin = optionalNumber(args, 'margin')
+        const keepWiring = optionalBoolean(args, 'keepWiring')
+        const design = state.journal.apply('auto place', (current) =>
+          autoPlace(current, {
+            ...(grid === undefined ? {} : { grid }),
+            ...(spacing === undefined ? {} : { spacing }),
+            ...(margin === undefined ? {} : { margin }),
+            ...(keepWiring === undefined ? {} : { keepWiring }),
+          }),
+        )
+        return `Placed ${design.parts.length} part(s) on the grid. ${formatDesign(design)}.`
+      },
+    },
+    {
+      name: 'protean_route',
+      description:
+        'Route one pin-to-pin connection with an obstacle-avoiding orthogonal router that goes around symbol bodies, instead of the plain corner protean_connect draws.',
+      parameters: {
+        fromRef: { type: 'string', required: true, description: 'Reference designator of the first part.' },
+        fromPin: { type: 'string', required: true, description: 'Pin designator on the first part.' },
+        toRef: { type: 'string', required: true, description: 'Reference designator of the second part.' },
+        toPin: { type: 'string', required: true, description: 'Pin designator on the second part.' },
+        grid: { type: 'number', description: 'Router lattice pitch in ticks. Default 10.' },
+        turnCost: { type: 'number', description: 'Extra cost of a bend, in ticks; higher values prefer fewer corners.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const fromRef = requireString(args, 'fromRef')
+        const fromPin = requireString(args, 'fromPin')
+        const toRef = requireString(args, 'toRef')
+        const toPin = requireString(args, 'toPin')
+        const grid = optionalNumber(args, 'grid')
+        const turnCost = optionalNumber(args, 'turnCost')
+        let segments = 0
+        const design = state.journal.apply(`route ${fromRef}.${fromPin} to ${toRef}.${toPin}`, (current) => {
+          const routed = routeAll(
+            current,
+            [{ from: { ref: fromRef, pin: fromPin }, to: { ref: toRef, pin: toPin } }],
+            {
+              ...(grid === undefined ? {} : { grid }),
+              ...(turnCost === undefined ? {} : { turnCost }),
+            },
+          )
+          if (routed.failed.length > 0) {
+            throw new DesignError(
+              `no clear path from ${fromRef}.${fromPin} to ${toRef}.${toPin}; move a part or wire to open a lane`,
+            )
+          }
+          segments = routed.wires.length
+          return { ...current, wires: [...current.wires, ...routed.wires] }
+        })
+        return `Routed ${fromRef}.${fromPin} to ${toRef}.${toPin} with ${segments} segment(s). ${formatDesign(design)}.`
+      },
+    },
+    {
+      name: 'protean_pcb_check',
+      description:
+        'Validate a PCB document and run its design rule check: copper clearance, shorts on one layer, track width, via drill, tracks that leave the board, and dangling track ends. The document is passed as JSON text.',
+      parameters: {
+        pcb: { type: 'string', required: true, description: 'The PCB document as JSON text.' },
+        minClearance: { type: 'number', description: 'Minimum copper edge to edge clearance in ticks. Default 5.' },
+        minDrill: { type: 'number', description: 'Minimum via drill diameter in ticks. Default 8.' },
+        minWidth: { type: 'number', description: 'Minimum track width in ticks. Default 4.' },
+      },
+      run(args) {
+        const pcb = parsePcb(requireString(args, 'pcb'))
+        const minClearance = optionalNumber(args, 'minClearance')
+        const minDrill = optionalNumber(args, 'minDrill')
+        const minWidth = optionalNumber(args, 'minWidth')
+        const result = checkPcb(pcb, {
+          ...(minClearance === undefined ? {} : { minClearance }),
+          ...(minDrill === undefined ? {} : { minDrill }),
+          ...(minWidth === undefined ? {} : { minWidth }),
+        })
+        const { errors, warnings, infos, footprints, tracks } = result.summary
+        const head = `${errors} error(s), ${warnings} warning(s), ${infos} info — ${footprints} footprint(s), ${tracks} track(s)`
+        if (result.issues.length === 0) return `${head}\nNo findings.`
+        const lines = [head]
+        for (const issue of result.issues) {
+          lines.push(`${issue.severity.padEnd(7)} ${issue.rule}${pcbLocation(issue)} ${issue.message}`)
+        }
+        return lines.join('\n')
+      },
+    },
+    {
+      name: 'protean_pcb_render',
+      description:
+        'Render a PCB document as a standalone SVG document, with both copper layers, pads and vias. The document is passed as JSON text.',
+      parameters: {
+        pcb: { type: 'string', required: true, description: 'The PCB document as JSON text.' },
+        theme: { type: 'string', enum: ['light', 'dark'], description: 'Colour theme; light by default.' },
+        showLabels: { type: 'boolean', description: 'Draw footprint reference labels; on by default.' },
+      },
+      run(args) {
+        const pcb = parsePcb(requireString(args, 'pcb'))
+        const theme = optionalString(args, 'theme') === 'dark' ? 'dark' : 'light'
+        const showLabels = optionalBoolean(args, 'showLabels')
+        return renderPcbSvg(pcb, {
+          theme,
+          ...(showLabels === undefined ? {} : { showLabels }),
+        })
       },
     },
     {

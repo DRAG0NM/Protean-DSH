@@ -26,7 +26,7 @@ const run = async (name, args = {}) => {
   return await tool.run(args, context)
 }
 
-check('the catalogue is exported', tools.length >= 15, `${tools.length} tools`)
+check('the catalogue is exported', tools.length >= 24, `${tools.length} tools`)
 
 resetSessions()
 check('a new design opens', (await run('protean_new')).includes('empty schematic'))
@@ -66,6 +66,32 @@ check('the export is valid json', roundTripped, `${exported.length} bytes`)
 
 check('undo works', (await run('protean_undo')).includes('Undone'))
 check('redo works', (await run('protean_redo')).includes('Redone'))
+
+const review = await run('protean_review')
+check('the design review runs', review.length > 0, review.split('\n')[0])
+
+const digest = JSON.parse(await run('protean_digest'))
+check('the digest is machine readable', digest.parts === 4, `${digest.parts} parts, ${digest.nets} nets`)
+
+await run('protean_add_part', { symbol: 'C', x: 400, y: 400, ref: 'C1', value: '100n' })
+const routed = await run('protean_route', { fromRef: 'R2', fromPin: '2', toRef: 'C1', toPin: '1' })
+check('the obstacle router places a route', routed.startsWith('Routed'), routed.split('.')[0])
+
+const placed = await run('protean_autoplace')
+check('auto placement runs', placed.includes('Placed 5 part'), placed.split('.')[0])
+
+const pcbDoc = JSON.stringify({
+  version: 1,
+  board: { width: 400, height: 300 },
+  footprints: [],
+  tracks: [
+    { id: 't1', layer: 'top', a: { x: 20, y: 20 }, b: { x: 200, y: 20 }, width: 10 },
+    { id: 't2', layer: 'top', a: { x: 20, y: 26 }, b: { x: 200, y: 26 }, width: 10 },
+  ],
+  vias: [],
+})
+check('the pcb rule check runs', /error\(s\)/.test(await run('protean_pcb_check', { pcb: pcbDoc })))
+check('the pcb renders', (await run('protean_pcb_render', { pcb: pcbDoc })).startsWith('<svg'))
 
 const listed = await dispatch({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, tools, context)
 check('mcp tools/list answers', Array.isArray(listed?.result?.tools), `${listed?.result?.tools?.length ?? 0} tools`)

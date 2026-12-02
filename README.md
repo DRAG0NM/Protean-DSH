@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a>
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.1.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.2.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -24,10 +24,13 @@ The engine has no dependency on the Harness or on any editor. The DSH plugin is 
 | Schematic | Symbol library, placement, rotation and mirroring, orthogonal wiring, junctions, net labels |
 | Connectivity | Netlist derivation with T joints, junctions, crossing rules and stranded-pin detection |
 | Checks | Unconnected pins, output conflicts, conflicting labels and power names, single-pin and floating nets, pins off the sheet |
+| Review | Decoupling capacitors, LED current limiting, floating inputs, unused IC pins, unlabelled nets, parts without a value |
+| Layout | Grid placement without overlaps, obstacle-avoiding orthogonal routing |
+| PCB | Board, footprint, pad, track and via document; copper clearance and short-circuit DRC; two-layer rendering |
 | Output | Bill of materials as a table or CSV, standalone SVG rendering, canonical JSON export |
 | Editing | Immutable edits, undo and redo over whole documents, import and export |
 
-The engine does not yet do PCB layout, design rule checking on copper, device-library import from a vendor `.LIB`, or a native bridge to a commercial EDA suite. Those are the next steps, not claims.
+The engine does not yet place or route a PCB (the document model, the rule check and the renderer are in place), import a device library from a vendor `.LIB`, or drive a commercial EDA suite. Those are the next steps, not claims.
 
 ## Install
 
@@ -61,8 +64,14 @@ The package declares `dsh.bundle.patch`, so `dsh plugin add` treats it as a bund
 | `protean_label` | Name a net |
 | `protean_netlist` | Derive the nets and list the pins on each |
 | `protean_check` | Run the electrical rules check |
+| `protean_review` | Review the design like an engineer: decoupling, LED current, floating inputs |
+| `protean_digest` | Summarise the schematic as machine-readable JSON |
+| `protean_autoplace` | Lay the parts out on a grid without overlapping bodies |
+| `protean_route` | Route a connection around symbol bodies |
 | `protean_bom` | Group the parts into a bill of materials, as a table or CSV |
 | `protean_render` | Render the sheet as a standalone SVG document |
+| `protean_pcb_check` | Validate a PCB document and run its design rule check |
+| `protean_pcb_render` | Render a PCB document as a standalone SVG document |
 | `protean_export` | Return the whole design as canonical JSON text |
 | `protean_import` | Replace the open design with an exported document |
 | `protean_undo`, `protean_redo` | Walk the edit history |
@@ -123,8 +132,8 @@ The unit tests import the TypeScript sources directly: Node strips the types, so
 ## Roadmap
 
 - Device libraries: read a vendor `.LIB` into the symbol model, with pin mapping and properties.
-- PCB: board outline, footprints, two-layer routing and clearance checking.
-- Layout assistance: anchor-aware placement and orthogonal routing that avoids existing geometry.
+- PCB authoring: footprint placement and interactive routing on top of the existing document and rule check.
+- Layout assistance: connectivity-aware placement, and routing that also avoids other pins and existing wires.
 - Simulation and firmware: stimuli, net sampling and a compiler round trip.
 - A native bridge to the Proteus (Labcenter) suite, so a sheet authored here can be opened, simulated and manufactured there.
 

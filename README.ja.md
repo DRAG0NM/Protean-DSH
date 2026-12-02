@@ -1,0 +1,148 @@
+<p align="center">
+  <img src="docs/images/banner.svg" alt="Protean — 回路設計をデータとして" width="100%">
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <b>日本語</b> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a>
+</p>
+
+<p align="center">
+  <img alt="version" src="https://img.shields.io/badge/version-0.2.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
+</p>
+
+Protean は、DeepSeek Harness（DSH）上の agent に、読み・編集し・検証できる回路を渡します。回路図はひとつのシンプルな JSON 文書として保たれます——整数グリッド座標、シンボルライブラリ、配線、ジャンクション、ネットラベル——そしてネットリスト、電気的規則チェック、BOM、描画はすべてその文書から導かれます。
+
+エンジンは Harness にも、特定のエディタにも依存しません。DSH プラグインはそこへの入口のひとつで、Model Context Protocol サーバーがもうひとつです。ここでは GUI を一切開かないので、どの操作もテストでき、diff が取れ、ふつうのコードレビューで確認できます。
+
+## 現在できること
+
+| 領域 | 対応範囲 |
+|---|---|
+| 回路図 | シンボルライブラリ、配置、回転とミラー、直交配線、ジャンクション、ネットラベル |
+| 接続性 | ネットリスト導出：T 形接続、ジャンクション、交差規則、浮きピン検出 |
+| チェック | 未接続ピン、出力の衝突、ラベルと電源名の衝突、単一ピン／浮きネット、シート外のピン |
+| レビュー | デカップリングコンデンサ、LED の電流制限、フローティング入力、未使用の IC ピン、名前の付いていないネット、値のない部品 |
+| レイアウト | 重なりのないグリッド配置、障害物を避ける直交配線 |
+| PCB | 基板、フットプリント、パッド、トラック、ビアの文書；銅箔クリアランスと短絡 DRC；2 層レンダリング |
+| 出力 | BOM（表または CSV）、単体 SVG レンダリング、正規化 JSON エクスポート |
+| 編集 | イミュータブル編集、文書全体単位の undo／redo、インポートとエクスポート |
+
+エンジンはまだ、PCB の配置や配線（文書モデル、規則チェック、レンダラーはすでにあります）、ベンダーの `.LIB` からのデバイスライブラリ取り込み、商用 EDA スイートの操作には対応していません。これらは次のステップであり、現時点の機能ではありません。
+
+## インストール
+
+Protean はまだ npm に公開されていません。チェックアウトからインストールします：
+
+```sh
+git clone https://github.com/DRAG0NM/Protean.git
+cd Protean
+npm ci
+npm run build
+dsh plugin --profile web add .
+```
+
+ビルド済みプラグインを Host が読み込むよう、profile を再起動します（`dsh web`、または Desktop アプリ）。ツールは次のセッションで `protean_*` として現れます。
+
+パッケージは `dsh.bundle.patch` を宣言しているため、`dsh plugin add` はこれをバンドルとして扱います。インポートする Harness パッケージがピア依存（`peerDependencies`）なのは意図的です。`@deepseek-ai/dsh-tools` の実体がもう 1 つ生まれると、稼働中の Harness 側のコピーを覆い隠し、ツールレジストリを二つに分裂させてしまいます。
+
+## ツール
+
+| ツール | 動作 |
+|---|---|
+| `protean_library` | 配置できるシンボルとピン数の一覧を返す |
+| `protean_new` | このセッションに空の回路図を作成する |
+| `protean_status` | シート上の中身と、undo／redo が可能かを報告する |
+| `protean_add_part` | 部品を配置し、その参照番号（ref）を返す |
+| `protean_update_part` | 配置済み部品の移動、回転、ミラー、値の変更を行う |
+| `protean_delete_part` | 部品と、そのピンに接続していた配線を取り除く |
+| `protean_connect` | 2 つのピンを配線し、必要ならジャンクションを補う |
+| `protean_wire` | 2 点間に直交配線を引く |
+| `protean_junction` | ジャンクションを足して、交差・重なりのある配線を接続する |
+| `protean_label` | ネットに名前を付ける |
+| `protean_netlist` | ネットを導出し、各ネットにつながるピンを列挙する |
+| `protean_check` | 電気的規則チェックを実行する |
+| `protean_review` | 設計をエンジニアのようにレビュー：デカップリング、LED 電流、フローティング入力 |
+| `protean_digest` | 原理図を機械可読な JSON として要約する |
+| `protean_autoplace` | 部品本体が重ならないようグリッド上に配置する |
+| `protean_route` | シンボル本体を避けて接続を配線する |
+| `protean_bom` | 部品を BOM にまとめる（表または CSV） |
+| `protean_render` | シートを単体の SVG 文書としてレンダリングする |
+| `protean_pcb_check` | PCB 文書を検証し、設計規則チェックを実行する |
+| `protean_pcb_render` | PCB 文書を単体の SVG 文書としてレンダリングする |
+| `protean_export` | 設計全体を正規化 JSON テキストとして返す |
+| `protean_import` | 開いている設計をエクスポート済み文書で置き換える |
+| `protean_undo`, `protean_redo` | 編集履歴を行き来する |
+
+設計はセッションをキーにしてメモリ上に置かれます。Protean はファイルを書きません。`protean_export` と `protean_render` はテキストを返し、agent が自分のファイルシステムツールで保存します。書き込みは常に Harness のサンドボックスポリシーの内側に収まり、ポリシーの外には出ません。
+
+## 設計文書
+
+```json
+{
+  "version": 1,
+  "sheet": { "width": 1100, "height": 850 },
+  "parts": [
+    { "ref": "R1", "symbol": "R", "at": { "x": 100, "y": 140 }, "rotation": 0, "mirror": "none", "value": "10k", "properties": {} }
+  ],
+  "wires": [{ "id": "w1", "a": { "x": 100, "y": 100 }, "b": { "x": 100, "y": 120 } }],
+  "junctions": [],
+  "labels": [{ "net": "OUT", "at": { "x": 100, "y": 160 } }]
+}
+```
+
+座標は 0.01 インチの整数ティックです。整数にすると接続性が正確になります。同じ場所にあるジャンクションと配線の端は同じキーを共有し、調整すべき浮動小数点の許容差がありません。シリアライズは正規化されていて、部品、配線、ジャンクション、ラベルが並べ替えと正規化を受けます。だから同じ回路図からは常に同じバイト列ができ、diff に意味があります。
+
+形式と、その背景にある判断は [docs/design.md](https://github.com/DRAG0NM/Protean/blob/main/docs/design.md) にあります。
+
+## Model Context Protocol
+
+MCP を話すクライアントは、stdio サーバー経由で同じエンジンを使えます：
+
+```json
+{
+  "mcpServers": {
+    "protean": {
+      "command": "node",
+      "args": ["D:\\path\\to\\Protean\\bin\\protean-mcp.js"]
+    }
+  }
+}
+```
+
+サーバーは `initialize`、`tools/list`、`tools/call` に応答し、1 つのプロセスが 1 つの設計を保持します。
+
+## 開発
+
+ツールチェーンは Node 24 で検証しています。公開される `dist` はプレーンな JavaScript で、Node 22.19 以降で動きます。
+
+```sh
+npm ci
+npm run build      # tsc: src/*.ts -> dist/*.js with rewritten .js imports
+npm run typecheck
+npm test           # unit tests, run straight from TypeScript
+npm run verify     # end-to-end checks against dist, including the MCP channel
+npm run check      # all of the above
+```
+
+ユニットテストは TypeScript のソースを直接インポートします。Node が型を剥ぎ取るので、編集から結果までの間にビルド手順はありません。テストは `--test-isolation=none` で実行され、ランナーは 1 プロセスのままです。サブプロセスの起動を拒むサンドボックスではこれが必要で、それ以外の環境でも速くなります。
+
+## ロードマップ
+
+- デバイスライブラリ：ベンダーの `.LIB` をシンボルモデルに読み込み、ピンマッピングとプロパティを扱う。
+- PCB 作成：既存の文書モデルと規則チェックの上に、フットプリント配置とインタラクティブ配線を載せる。
+- レイアウト支援：接続性を踏まえた配置と、他のピンや既存の配線も避ける配線。
+- シミュレーションとファームウェア：刺激入力、ネットのサンプリング、コンパイラとの往復。
+- Proteus（Labcenter）スイートへのネイティブブリッジ。ここで描いたシートをあちらで開き、シミュレーションし、製造できるようにする。
+
+## ライセンス
+
+MIT。[LICENSE](LICENSE) を参照。第三者に関する注意書きは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にあります。
+
+## DSH 公式リソース
+
+- [DeepSeek Harness リポジトリ](https://github.com/deepseek-ai/deepseek-harness)
+- [はじめてのプラグインガイド](https://deepseek-harness.github.io/deepseek-harness/develop/basic/)
+- [プラグインのパッケージングとインストール](https://deepseek-harness.github.io/deepseek-harness/develop/basic/publish)

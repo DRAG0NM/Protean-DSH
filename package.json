@@ -1,6 +1,6 @@
 {
   "name": "@drag0nm/protean",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Circuit design as data: a schematic, netlist and ERC engine that gives DeepSeek Harness agents a native EDA workflow.",
   "license": "MIT",
   "author": "DRAG0NM",
@@ -45,10 +45,10 @@
     "!dist/**/*.test.d.ts",
     "bin/*.js",
     "cordis.patch.yml",
+    "docs/images/banner.svg",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
-    "README.md",
-    "README.zh-CN.md"
+    "README*.md"
   ],
   "publishConfig": {
     "access": "public"
@@ -63,7 +63,8 @@
     "serve": "node bin/protean-mcp.js"
   },
   "engines": {
-    "node": ">=22.19.0"
+    "node": ">=22.19.0",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
   },
   "dsh": {
     "bundle": {

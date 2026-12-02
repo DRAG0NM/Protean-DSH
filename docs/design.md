@@ -18,6 +18,9 @@ that data.
 ```
 src/
   engine/     no imports outside src/engine: pure functions over a design
+    analysis/   engineer-style review and a machine-readable digest
+    layout/     grid placement and obstacle-avoiding orthogonal routing
+    pcb/        a second document type: board, pads, tracks, vias, DRC
   tools.ts    tool specs, one per capability; no Harness import
   plugin.ts   the only file that imports the Harness, and it only adapts
   mcp/        JSON-RPC over stdio, reusing tools.ts
@@ -28,6 +31,11 @@ tools. `tools` knows nothing about the Harness. `plugin.ts` imports
 `@deepseek-ai/dsh-tools` and does nothing else. That is what makes the whole
 product testable in plain Node, and what lets the MCP server reuse the tool
 layer without a second implementation of anything.
+
+The subdirectories are suggestions inside the engine, not layers: `analysis`
+reads a `Design` and returns findings, `layout` returns a new `Design`, `pcb`
+owns a separate `PcbDesign`. None of them imports the Harness, and the barrel in
+`engine/index.ts` is the only place that joins them.
 
 ## Coordinates are integers
 
@@ -132,6 +140,68 @@ The test suite asserts this rather than assuming it.
 - **No vendor library import yet.** The symbol library is built in. Reading a
   vendor `.LIB` is a real problem with real edge cases, and pretending to solve
   it would be worse than not offering it.
+
+## Review is advisory, checks are hard
+
+There are two kinds of finding, and they are kept in separate modules on purpose.
+
+`engine/erc.ts` holds the **hard rules**: a pin connected to nothing, two outputs
+driving one net, two labels fighting over one net. These are wrong regardless of
+intent, they gate `ok`, and an agent should fix them without asking.
+
+`engine/analysis/review.ts` holds **advisory heuristics**: an IC supply pin with
+no decoupling capacitor within reach, an LED across the rails with no series
+resistor, an input left floating, an IC pin nobody uses, a wide net with no name,
+a part with no value. Every one of them has an innocent explanation, so they are
+warnings and infos and never set `ok` to false.
+
+Merging the two would have made the review feel like a build error, and agents
+(and people) start ignoring rules that cry wolf. The heuristic also has to stay
+cheap: the decoupling rule reasons about net membership and Manhattan distance,
+not about whether the capacitor is physically in the right place, because a
+schematic does not know that.
+
+## Layout is a search, not a heuristic
+
+`engine/layout/routing.ts` runs A* over a sparse Manhattan lattice with a bend
+cost, rather than drawing the first corner that fits. Two reasons:
+
+- A plain corner route (`engine/edits.ts` still does this for `protean_connect`)
+  is predictable and correct for adjacent pins, but it will run straight through
+  a neighbouring symbol body once the sheet gets dense.
+- A greedy detour that tries one direction then the other has no way to report
+  failure. A* either finds a path or proves there is none, and "proves there is
+  none" is the useful answer — the tool reports which connection failed instead
+  of drawing a wire that looks plausible and is electrically wrong.
+
+Bends cost an order of magnitude more than length, so the router prefers one
+straight flight over a staircase. The endpoint is exempt from obstacle contact,
+because a pin always sits on the body edge it belongs to.
+
+`autoPlace` is deliberately separate and deliberately dumb: a grid, sorted by
+reference designator with connectivity used only to keep related parts in the
+same neighbourhood. It drops wiring by default. A wire was routed to the old pin
+positions, so keeping it after a move would silently change what the schematic
+means — worse than losing it.
+
+## PCB is a second document
+
+`engine/pcb/` does not extend `Design`. A PCB has different nouns (pads, tracks,
+vias, layers) and different invariants, and forcing both into one type would make
+every function ask which kind of document it is holding. It is its own document
+with its own validator, canonicalizer and serializer, following the same rules as
+the schematic: integer ticks, deterministic order, byte-stable output.
+
+The clearances are real geometry. Distance between two tracks is the distance
+between two segments, with parallel, collinear, crossing and endpoint cases
+handled separately; track-to-pad subtracts the copper width and the pad radius.
+A bounding-box approximation would be simpler and would be wrong at exactly the
+places a clearance check matters — the corners.
+
+The PCB document has no net information yet. That is why two bits of copper that
+touch on the same layer are always a short, with one exemption for a continuous
+route that only shares an endpoint. Supporting same-net T junctions needs a net
+field on the document first; the check should not guess.
 
 ## Testing
 

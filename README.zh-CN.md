@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <b>简体中文</b>
+  <a href="README.md">English</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a>
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.1.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.2.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -24,10 +24,13 @@ Protean 给 DeepSeek Harness（DSH）里的 agent 一个能读、能改、能校
 | 原理图 | 符号库、放置、旋转与镜像、正交连线、汇接点、网络标签 |
 | 连通性 | 网表推导：T 形接入、汇接点、交叉规则、悬空引脚检测 |
 | 检查 | 未连接引脚、输出冲突、标签与电源名冲突、单引脚网络与空网络、器件越界 |
+| 复核 | 去耦电容、LED 限流、悬空输入、未使用的 IC 引脚、未命名网络、未设值的器件 |
+| 布局 | 无重叠的网格摆放、避开障碍物的正交布线 |
+| PCB | 板、封装、焊盘、走线与过孔的文档；铜箔间距与短路 DRC；双层渲染 |
 | 输出 | BOM（表格或 CSV）、独立 SVG 渲染、规范化 JSON 导出 |
 | 编辑 | 不可变编辑、整文档撤销重做、导入与导出 |
 
-引擎目前**不**做 PCB 布局、铜箔间距 DRC、从厂商 `.LIB` 导入器件库，也没有接商业 EDA 套件。这些是下一步，不是已经做到的。
+引擎目前**还**不能放置或布线 PCB（文档模型、规则检查和渲染已经就位），也不能从厂商 `.LIB` 导入器件库或驱动商业 EDA 套件。这些是下一步，不是已经做到的。
 
 ## 安装
 
@@ -61,8 +64,14 @@ dsh plugin --profile web add .
 | `protean_label` | 给网络命名 |
 | `protean_netlist` | 推导网表并列出每个网络上的引脚 |
 | `protean_check` | 跑电气规则检查 |
+| `protean_review` | 像工程师一样复核设计：去耦、LED 限流、悬空输入 |
+| `protean_digest` | 把原理图汇总成机器可读的 JSON |
+| `protean_autoplace` | 在网格上摆放器件，器件本体互不重叠 |
+| `protean_route` | 绕过符号本体为一条连接布线 |
 | `protean_bom` | 汇总 BOM，表格或 CSV |
 | `protean_render` | 渲染为独立 SVG 文档 |
+| `protean_pcb_check` | 校验一份 PCB 文档并跑它的设计规则检查 |
+| `protean_pcb_render` | 把一份 PCB 文档渲染为独立 SVG 文档 |
 | `protean_export` | 返回整份设计的规范化 JSON 文本 |
 | `protean_import` | 用导出的文档替换当前设计 |
 | `protean_undo`、`protean_redo` | 在编辑历史里前后走 |
@@ -123,8 +132,8 @@ npm run check      # 以上全部
 ## 路线图
 
 - 器件库：把厂商 `.LIB` 读进符号模型，含引脚映射与属性。
-- PCB：板框、封装、双层布线与间距检查。
-- 布局辅助：带锚点的自动摆放，以及避开已有几何的正交布线。
+- PCB 创作：在既有文档与规则检查之上，做封装放置与交互式布线。
+- 布局辅助：连通性感知的摆放，以及同样避开其它引脚和已有导线的布线。
 - 仿真与固件：激励、网络采样、编译往返。
 - 与 Proteus（Labcenter）套件的原生桥，让这里画的图能在那里打开、仿真、投产。
 

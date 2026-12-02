@@ -10,10 +10,28 @@
  */
 
 declare module '@deepseek-ai/dsh-tools' {
-  /** Raw JSON Schema used for a tool's `output.schema`. */
-  export interface JsonSchema {
-    [key: string]: unknown
-  }
+  /**
+   * The value schema DSL used for a tool's `output.schema`, mirrored from
+   * `@deepseek-ai/dsh-tools/src/schema.ts`. It is *not* raw JSON Schema:
+   * object nodes must state `additionalProperties`, and requiredness is not
+   * expressible here.
+   */
+  export type ValueSchema =
+    | {
+        type: 'string' | 'number' | 'integer' | 'boolean' | 'null'
+        description?: string
+        enum?: readonly unknown[]
+        const?: unknown
+      }
+    | { type: 'array'; description?: string; items?: ValueSchema }
+    | {
+        type: 'object'
+        description?: string
+        properties?: ParametersSpec
+        additionalProperties: boolean
+      }
+    | { type: 'json'; description?: string }
+    | { oneOf: readonly [ValueSchema, ValueSchema, ...ValueSchema[]] }
 
   /**
    * One tool parameter. `required` is only ever `true`; leaving the key out
@@ -58,7 +76,7 @@ declare module '@deepseek-ai/dsh-tools' {
   }
 
   export interface ToolOutput<A, R> {
-    schema: JsonSchema
+    schema: ValueSchema
     render: (args: A, value: R) => ContentBlock[]
   }
 
