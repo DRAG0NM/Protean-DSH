@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.6.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.7.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -29,10 +29,11 @@ The engine has no dependency on the Harness or on any editor. The DSH plugin is 
 | PCB | Board, footprint, pad, track and via document; a package library (DIP, SOIC, SOT-23, 0603, 0805, TO-92) mapped from the schematic; net-aware routing and clearance checking; two-layer rendering |
 | Diff | Compare two revisions: parts added, removed, moved or revalued, and pins moving between nets |
 | Simulation | Four-valued evaluation: net levels, gate outputs, contention, floating inputs and oscillation; clocked sampling into a waveform over N cycles |
+| Verification | A testbench file: stimulus states and expected net levels, reported per case and as a CI exit code |
 | Output | Bill of materials as a table or CSV, standalone SVG rendering, canonical JSON export |
 | Editing | Immutable edits, undo and redo over whole documents, import and export |
 
-The package library is a fixed set of standard packages, not a vendor library, and a through-hole part is modelled as top-layer pads because the document has no drill table yet. The engine does not import a device library from a vendor `.LIB` or drive a commercial EDA suite. The clocked simulation is discrete: there are no propagation delays or setup and hold windows, and a part without a logic model is reported rather than guessed at. Those are the next steps, not claims.
+The package library is a fixed set of standard packages, not a vendor library, and a through-hole part is modelled as top-layer pads because the document has no drill table yet. The engine does not import a device library from a vendor `.LIB` or drive a commercial EDA suite. The clocked simulation is discrete: there are no propagation delays or setup and hold windows, and a part without a logic model is reported rather than guessed at. Testbench cases are combinational; asserting a state after N clock edges is planned, not implemented. Those are the next steps, not claims.
 
 ## Install
 
@@ -68,6 +69,7 @@ The package declares `dsh.bundle.patch`, so `dsh plugin add` treats it as a bund
 | `protean_check` | Run the electrical rules check |
 | `protean_simulate` | Evaluate the logic network and report every net's level and contention |
 | `protean_simulate_clocked` | Step the circuit through clock cycles and record a waveform |
+| `protean_testbench` | Run expected net levels against the schematic and report pass or fail |
 | `protean_review` | Review the design like an engineer: decoupling, LED current, floating inputs |
 | `protean_digest` | Summarise the schematic as machine-readable JSON |
 | `protean_autoplace` | Lay the parts out on a grid without overlapping bodies |
@@ -105,6 +107,25 @@ Designs live in memory, keyed by session. Protean does not write files: `protean
 
 Coordinates are integer ticks of 0.01 inch. Integers keep connectivity exact: a junction and a wire end at the same place share a key, with no floating-point tolerance to tune. Serialization is canonical — parts, wires, junctions and labels are sorted and normalized — so the same schematic always produces the same bytes and a diff means something.
 
+### Verify a design
+
+`examples/nand` is the whole workflow in one directory: a schematic, a testbench beside it, and one command.
+
+```sh
+npm run build
+npm run verify:design
+```
+
+```text
+testbench: 4 passed, 0 failed
+ok both inputs low
+ok only first input high
+ok only second input high
+ok both inputs high
+```
+
+The same command exits non-zero when the circuit stops matching its expectations, which is what lets a schematic be reviewed in CI like any other artefact.
+
 The format and the decisions behind it are in [docs/design.md](https://github.com/DRAG0NM/Protean/blob/main/docs/design.md).
 
 ## Model Context Protocol
@@ -141,6 +162,7 @@ The unit tests import the TypeScript sources directly: Node strips the types, so
 
 ## Roadmap
 
+- Clocked testbench cases, so a counter or a divider can be asserted after N clock edges.
 - Device libraries: read a vendor `.LIB` into the symbol model, with pin mapping and properties.
 - PCB authoring: interactive footprint placement, vias and multi-layer routing on top of the current rule check.
 - Layout assistance: connectivity-aware placement, and routing that also avoids other pins and existing wires.

@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.6.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.7.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -29,10 +29,11 @@ Le moteur ne dépend ni du Harness ni d'un éditeur. Le plugin DSH est une porte
 | PCB | Document de carte, d'empreintes, de pastilles, de pistes et de vias ; une bibliothèque de boîtiers (DIP, SOIC, SOT-23, 0603, 0805, TO-92) issue du schéma ; routage tenant compte des nets et vérification des dégagements ; rendu sur deux couches |
 | Diff | Compare deux révisions : composants ajoutés, supprimés, déplacés ou dont la valeur a changé, et broches passant d'un net à l'autre |
 | Simulation | Évaluation à quatre valeurs : niveaux des nets, sorties de portes, contention, entrées flottantes et oscillation ; échantillonnage cadencé sur N cycles pour produire une forme d'onde |
+| Vérification | Un fichier de banc de test : états de stimulus et niveaux de nets attendus, rapportés par cas et par un code de sortie CI |
 | Sortie | Nomenclature (BOM) sous forme de tableau ou de CSV, rendu SVG autonome, export JSON canonique |
 | Édition | Modifications immuables, annuler/rétablir sur des documents entiers, import et export |
 
-La bibliothèque de boîtiers est un ensemble fixe de boîtiers standard, et non une bibliothèque de fabricant ; un composant à trous traversants est modélisé par des pastilles de couche supérieure, car le document n'a pas encore de table de perçage. Le moteur n'importe pas de bibliothèque de composants depuis un fichier `.LIB` de fabricant et ne pilote pas de suite EDA commerciale. La simulation cadencée est discrète : il n'y a ni délais de propagation ni fenêtres de setup et hold, et un composant sans modèle logique est signalé plutôt que deviné. Ce sont les prochaines étapes, pas des fonctionnalités acquises.
+La bibliothèque de boîtiers est un ensemble fixe de boîtiers standard, et non une bibliothèque de fabricant ; un composant à trous traversants est modélisé par des pastilles de couche supérieure, car le document n'a pas encore de table de perçage. Le moteur n'importe pas de bibliothèque de composants depuis un fichier `.LIB` de fabricant et ne pilote pas de suite EDA commerciale. La simulation cadencée est discrète : il n'y a ni délais de propagation ni fenêtres de setup et hold, et un composant sans modèle logique est signalé plutôt que deviné. Les cas de banc de test sont combinatoires ; vérifier un état après N fronts d'horloge est prévu, mais pas encore implémenté. Ce sont les prochaines étapes, pas des fonctionnalités acquises.
 
 ## Installation
 
@@ -68,6 +69,7 @@ Le paquet déclare `dsh.bundle.patch`, donc `dsh plugin add` le traite comme un 
 | `protean_check` | Lance la vérification des règles électriques |
 | `protean_simulate` | Évalue le réseau logique et signale le niveau et la contention de chaque net |
 | `protean_simulate_clocked` | Fait progresser le circuit au fil des cycles d'horloge et enregistre une forme d'onde |
+| `protean_testbench` | Exécute les niveaux de nets attendus sur le schéma et signale la réussite ou l'échec |
 | `protean_review` | Revoit la conception comme un ingénieur : découplage, courant des LED, entrées flottantes |
 | `protean_digest` | Résume le schéma en JSON exploitable par une machine |
 | `protean_autoplace` | Dispose les composants sur une grille sans chevauchement des corps |
@@ -105,6 +107,25 @@ Les conceptions vivent en mémoire, indexées par session. Protean n'écrit pas 
 
 Les coordonnées sont des ticks entiers de 0,01 pouce. Les entiers gardent une connectivité exacte : une jonction et l'extrémité d'un fil au même endroit partagent une clé, sans tolérance de virgule flottante à régler. La sérialisation est canonique — composants, fils, jonctions et étiquettes sont triés et normalisés — si bien qu'un même schéma produit toujours les mêmes octets et qu'un diff veut dire quelque chose.
 
+### Vérifier une conception
+
+`examples/nand`, c'est tout le workflow dans un seul répertoire : un schéma, un banc de test à côté, et une seule commande.
+
+```sh
+npm run build
+npm run verify:design
+```
+
+```text
+testbench: 4 passed, 0 failed
+ok both inputs low
+ok only first input high
+ok only second input high
+ok both inputs high
+```
+
+La même commande renvoie un code non nul lorsque le circuit cesse de correspondre aux attentes, ce qui permet de relire un schéma en CI comme n'importe quel autre artefact.
+
 Le format et les décisions qui le sous-tendent sont décrits dans [docs/design.md](https://github.com/DRAG0NM/Protean/blob/main/docs/design.md).
 
 ## Model Context Protocol
@@ -141,6 +162,7 @@ Les tests unitaires importent directement les sources TypeScript : Node retire l
 
 ## Feuille de route
 
+- Cas de banc de test cadencés : pouvoir vérifier un compteur ou un diviseur après N fronts d'horloge.
 - Bibliothèques de composants : lire un `.LIB` de fabricant dans le modèle de symboles, avec mappage des broches et propriétés.
 - Création de PCB : placement interactif des empreintes, vias et routage multicouche par-dessus la vérification des règles actuelle.
 - Aide à la mise en page : placement tenant compte de la connectivité, et routage qui évite aussi les autres broches et les fils existants.

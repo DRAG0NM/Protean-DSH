@@ -55,13 +55,16 @@ import {
   formatDesignDiff,
   formatClocked,
   formatSimulation,
+  formatTestbench,
   listPackages,
   parsePcb,
+  parseTestbench,
   pcbFromDesign,
   renderPcbSvg,
   reviewDesign,
   routeAll,
   routePcbConnection,
+  runTestbench,
   serializePcb,
   simulate,
   simulateClocked,
@@ -605,6 +608,33 @@ export function createToolSpecs(): ToolSpec[] {
           ...(states === undefined ? {} : { states }),
         })
         return formatClocked(result)
+      },
+    },
+    {
+      name: 'protean_testbench',
+      description:
+        'Run a testbench against the open schematic: each case sets stimuli and expects net levels, and the reply is pass or fail per case. Keep the testbench next to the design so a change can be verified again in CI.',
+      parameters: {
+        testbench: {
+          type: 'string',
+          required: true,
+          description: 'The testbench as JSON text: {"version": 1, "cases": [{"name": "...", "states": {...}, "expect": {"NET": "0"}}]}.',
+        },
+        strict: {
+          type: 'boolean',
+          description: 'Fail a case when the simulation reports any diagnostic. Off by default.',
+        },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const testbench = parseTestbench(requireString(args, 'testbench'))
+        const strict = optionalBoolean(args, 'strict')
+        const result = runTestbench(
+          state.journal.current(),
+          testbench,
+          strict === undefined ? {} : { strict },
+        )
+        return formatTestbench(result)
       },
     },
     {

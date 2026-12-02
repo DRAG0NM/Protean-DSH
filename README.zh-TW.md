@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.6.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.7.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -29,10 +29,11 @@ Protean 給 DeepSeek Harness（DSH）裡的 agent 一個能讀、能改、能檢
 | PCB | 板、封裝、焊盤、走線與過孔的文件；由原理圖對應出的封裝庫（DIP、SOIC、SOT-23、0603、0805、TO-92）；依網路佈線並檢查間距；雙層渲染 |
 | Diff | 比較兩個修訂：元件的新增、刪除、移動與改值，以及引腳在不同網路之間遷移 |
 | 模擬 | 四值求值：網路電平、閘輸出、衝突、浮空輸入與振盪；在 N 個週期內按拍取樣成波形 |
+| 驗證 | 測試台檔案：激勵狀態與預期網路電平，按案例回報，並以 CI 退出碼呈現 |
 | 輸出 | BOM（表格或 CSV）、獨立 SVG 渲染、正規化 JSON 匯出 |
 | 編輯 | 不可變編輯、整份文件復原與重做、匯入與匯出 |
 
-封裝庫是一組固定的標準封裝，不是廠商庫；通孔元件目前按頂層焊盤建模，因為文件裡還沒有鑽孔表。引擎不匯入廠商 `.LIB` 的元件庫，也不驅動商業 EDA 套件。帶時鐘的模擬仍是離散的：沒有傳播延遲，也沒有建立/保持時間窗口；缺少邏輯模型的元件會被回報出來，而不是用猜的。這些是下一步，不是已經做到的功能。
+封裝庫是一組固定的標準封裝，不是廠商庫；通孔元件目前按頂層焊盤建模，因為文件裡還沒有鑽孔表。引擎不匯入廠商 `.LIB` 的元件庫，也不驅動商業 EDA 套件。帶時鐘的模擬仍是離散的：沒有傳播延遲，也沒有建立/保持時間窗口；缺少邏輯模型的元件會被回報出來，而不是用猜的。測試台案例目前只涵蓋組合邏輯；在 N 個時鐘邊緣之後斷言某個狀態，是計畫中的能力，尚未實作。這些是下一步，不是已經做到的功能。
 
 ## 安裝
 
@@ -68,6 +69,7 @@ dsh plugin --profile web add .
 | `protean_check` | 執行電氣規則檢查 |
 | `protean_simulate` | 對邏輯網路求值，回報每個網路的電平與衝突 |
 | `protean_simulate_clocked` | 依時鐘週期逐拍推進電路，並記錄波形 |
+| `protean_testbench` | 用預期的網路電平跑原理圖，回報通過或失敗 |
 | `protean_review` | 像工程師一樣複核設計：去耦、LED 限流、浮空輸入 |
 | `protean_digest` | 把原理圖彙整成機器可讀的 JSON |
 | `protean_autoplace` | 在網格上擺放元件，元件本體互不重疊 |
@@ -105,6 +107,25 @@ dsh plugin --profile web add .
 
 座標是 0.01 英吋的整數 tick。用整數是為了讓連通性精確：同一位置的匯接點和導線端點共享一個 key，沒有浮點容差要調。序列化是正規化的——元件、導線、匯接點、標籤都會排序和歸一——所以同一張圖永遠產出同樣的位元組，diff 才有意義。
 
+### 驗證設計
+
+`examples/nand` 把整條工作流放進一個目錄：一張原理圖、與它放在一起的測試台，以及一道指令。
+
+```sh
+npm run build
+npm run verify:design
+```
+
+```text
+testbench: 4 passed, 0 failed
+ok both inputs low
+ok only first input high
+ok only second input high
+ok both inputs high
+```
+
+當電路不再符合預期時，同一道指令會以非零碼結束——正因如此，原理圖才能像其他產物一樣在 CI 裡被審查。
+
 格式與取捨見 [docs/design.md](https://github.com/DRAG0NM/Protean/blob/main/docs/design.md)。
 
 ## Model Context Protocol
@@ -141,6 +162,7 @@ npm run check      # all of the above
 
 ## 路線圖
 
+- 帶時鐘的測試台案例：讓計數器或除頻器可以在 N 個時鐘邊緣之後被斷言。
 - 元件庫：把廠商 `.LIB` 讀進符號模型，含引腳對應與屬性。
 - PCB 創作：在現有規則檢查之上做互動式封裝放置、過孔與多層佈線。
 - 佈局輔助：具連通性感知的擺放，以及同時避開其他引腳與既有導線的佈線。

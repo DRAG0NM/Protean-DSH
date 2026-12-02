@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.6.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.7.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -29,10 +29,11 @@ Protean 给 DeepSeek Harness（DSH）里的 agent 一个能读、能改、能校
 | PCB | 板、封装、焊盘、走线与过孔的文档；从原理图映射的封装库（DIP、SOIC、SOT-23、0603、0805、TO-92）；按网络布线并检查间距；双层渲染 |
 | Diff | 比较两个修订：器件的新增、删除、移动与改值，以及引脚在不同网络之间迁移 |
 | 仿真 | 四值求值：网络电平、门输出、冲突、浮空输入与振荡；在 N 个周期内按拍采样成波形 |
+| 验证 | 测试台文件：激励状态与预期网络电平，按用例报告，并以 CI 退出码体现 |
 | 输出 | BOM（表格或 CSV）、独立 SVG 渲染、规范化 JSON 导出 |
 | 编辑 | 不可变编辑、整文档撤销重做、导入与导出 |
 
-封装库是一组固定的标准封装，不是厂商库；通孔器件目前按顶层焊盘建模，因为文档里还没有钻孔表。引擎不导入厂商 `.LIB` 的器件库，也不驱动商业 EDA 套件。带时钟的仿真仍是离散的：没有传播延迟，也没有建立/保持窗口；缺少逻辑模型的器件会被报告出来，而不是猜测。这些是下一步，不是已经做到的。
+封装库是一组固定的标准封装，不是厂商库；通孔器件目前按顶层焊盘建模，因为文档里还没有钻孔表。引擎不导入厂商 `.LIB` 的器件库，也不驱动商业 EDA 套件。带时钟的仿真仍是离散的：没有传播延迟，也没有建立/保持窗口；缺少逻辑模型的器件会被报告出来，而不是猜测。测试台用例目前只覆盖组合逻辑；在 N 个时钟边沿之后断言某个状态，是计划中的能力，尚未实现。这些是下一步，不是已经做到的。
 
 ## 安装
 
@@ -68,6 +69,7 @@ dsh plugin --profile web add .
 | `protean_check` | 跑电气规则检查 |
 | `protean_simulate` | 对逻辑网络求值，报告每个网络的电平与冲突 |
 | `protean_simulate_clocked` | 按时钟周期逐拍推进电路，并记录波形 |
+| `protean_testbench` | 用预期的网络电平跑原理图，报告通过或失败 |
 | `protean_review` | 像工程师一样复核设计：去耦、LED 限流、悬空输入 |
 | `protean_digest` | 把原理图汇总成机器可读的 JSON |
 | `protean_autoplace` | 在网格上摆放器件，器件本体互不重叠 |
@@ -105,6 +107,25 @@ dsh plugin --profile web add .
 
 坐标是 0.01 英寸的整数 tick。用整数是为了让连通性精确：同一位置的汇接点和导线端点共享一个 key，没有浮点容差要调。序列化是规范化的——器件、导线、汇接点、标签都会排序和归一——所以同一张图永远产出同样的字节，diff 才有意义。
 
+### 验证设计
+
+`examples/nand` 把整条工作流放进一个目录：一张原理图、与它放在一起的测试台，以及一条命令。
+
+```sh
+npm run build
+npm run verify:design
+```
+
+```text
+testbench: 4 passed, 0 failed
+ok both inputs low
+ok only first input high
+ok only second input high
+ok both inputs high
+```
+
+当电路不再符合预期时，同一条命令会以非零码退出——正因如此，原理图才能像其它产物一样在 CI 里被评审。
+
 格式与取舍见 [docs/design.md](https://github.com/DRAG0NM/Protean/blob/main/docs/design.md)。
 
 ## Model Context Protocol
@@ -141,6 +162,7 @@ npm run check      # 以上全部
 
 ## 路线图
 
+- 带时钟的测试台用例：让计数器或分频器可以在 N 个时钟边沿之后被断言。
 - 器件库：把厂商 `.LIB` 读进符号模型，含引脚映射与属性。
 - PCB 创作：在现有规则检查之上做交互式封装放置、过孔与多层布线。
 - 布局辅助：连通性感知的摆放，以及同样避开其它引脚和已有导线的布线。

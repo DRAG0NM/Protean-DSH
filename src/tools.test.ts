@@ -15,7 +15,7 @@ function harness(): (name: string, args?: Record<string, unknown>) => Promise<st
 
 test('the catalogue is complete and prefixed', () => {
   const specs = createToolSpecs()
-  assert.ok(specs.length >= 32, `expected at least 32 tools, got ${specs.length}`)
+  assert.ok(specs.length >= 33, `expected at least 33 tools, got ${specs.length}`)
   for (const spec of specs) {
     assert.match(spec.name, /^protean_[a-z_]+$/)
     assert.ok(spec.description.length > 20, `${spec.name} needs a real description`)
@@ -350,6 +350,37 @@ test('a malformed states argument is rejected', async () => {
   const run = harness()
   await run('protean_new')
   await assert.rejects(() => run('protean_simulate', { states: 'not json' }), /JSON text/)
+})
+
+test('the testbench tool reports pass and fail per case', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'PWR_VCC', x: 100, y: 100 })
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 160, ref: 'R1', value: '10k' })
+  // A lone power flag is not a net of its own; it needs a second pin on it.
+  await run('protean_connect', { fromRef: '#PWR1', fromPin: '1', toRef: 'R1', toPin: '1' })
+
+  const passing = await run('protean_testbench', {
+    testbench: JSON.stringify({ version: 1, cases: [{ name: 'rail', expect: { VCC: '1' } }] }),
+  })
+  assert.match(passing, /1 passed, 0 failed/)
+
+  const failing = await run('protean_testbench', {
+    testbench: JSON.stringify({ version: 1, cases: [{ name: 'wrong', expect: { VCC: '0' } }] }),
+  })
+  assert.match(failing, /0 passed, 1 failed/)
+  assert.match(failing, /expected 0, got 1/)
+})
+
+test('a malformed testbench is rejected', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await assert.rejects(
+    () => run('protean_testbench', { testbench: '{"version": 2, "cases": []}' }),
+    /version/,
+  )
 })
 
 test('the clocked simulator records a divide-by-two waveform', async () => {

@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "sheet": {
+    "width": 1600,
+    "height": 1600
+  },
+  "parts": [
+    {
+      "ref": "#PWR1",
+      "symbol": "PWR_VCC",
+      "at": {
+        "x": 900,
+        "y": 200
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "#PWR2",
+      "symbol": "PWR_GND",
+      "at": {
+        "x": 500,
+        "y": 1300
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "PR1",
+      "symbol": "LOGICPROBE",
+      "at": {
+        "x": 100,
+        "y": 700
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "ST1",
+      "symbol": "LOGICSTATE",
+      "at": {
+        "x": 100,
+        "y": 500
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "ST2",
+      "symbol": "LOGICSTATE",
+      "at": {
+        "x": 100,
+        "y": 600
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "U1",
+      "symbol": "74HC00",
+      "at": {
+        "x": 700,
+        "y": 800
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "w1",
+      "a": {
+        "x": 900,
+        "y": 200
+      },
+      "b": {
+        "x": 900,
+        "y": 500
+      }
+    },
+    {
+      "id": "w2",
+      "a": {
+        "x": 500,
+        "y": 1100
+      },
+      "b": {
+        "x": 500,
+        "y": 1300
+      }
+    },
+    {
+      "id": "w3",
+      "a": {
+        "x": 100,
+        "y": 500
+      },
+      "b": {
+        "x": 500,
+        "y": 500
+      }
+    },
+    {
+      "id": "w4",
+      "a": {
+        "x": 100,
+        "y": 600
+      },
+      "b": {
+        "x": 500,
+        "y": 600
+      }
+    },
+    {
+      "id": "w5",
+      "a": {
+        "x": 100,
+        "y": 700
+      },
+      "b": {
+        "x": 500,
+        "y": 700
+      }
+    }
+  ],
+  "junctions": [],
+  "labels": [
+    {
+      "net": "OUT",
+      "at": {
+        "x": 100,
+        "y": 700
+      }
+    }
+  ]
+}

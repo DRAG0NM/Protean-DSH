@@ -356,6 +356,34 @@ with no drill table, because the document has no drill per pad. That is a real
 limitation, and it is written down rather than papered over with a plausible
 drill size that the rule check could not verify anyway.
 
+## A testbench is a file, not a habit
+
+If the circuit is data, then claims about the circuit can be data too. A
+testbench is a list of cases: set these stimuli, expect these net levels. It
+lives next to the design in the repository, it is reviewed in the same pull
+request, and it runs in CI as a non-zero exit code when the circuit stops doing
+what it did.
+
+That is the difference between Protean and a schematic editor. In an editor,
+"does this still work after my change" is answered by opening the simulator and
+looking. Here it is answered by `node scripts/verify-design.js design.json
+tests.json`, and the answer is a number.
+
+Two decisions make the testbench worth keeping:
+
+- **A missing net is a failure, not a skip.** If a net is renamed, the expectation
+  that named it has nothing to compare against. Silently passing would let a
+  rename quietly delete coverage; failing forces the rename to be acknowledged.
+- **The expected levels are written down, not photographed.** Comparing against a
+  previously recorded waveform would fail on every harmless change and pass on a
+  similar-looking bug. Explicit levels say what the circuit is supposed to do.
+
+The primitive is combinational at the moment: each case is one stimulus state and
+the steady-state levels it produces. A clocked case — "after three rising edges,
+Q is 1" — is a natural extension of the same file format and is not implemented
+yet. It is listed as a gap rather than approximated by sampling the clocked
+simulator and pretending the first row is a test.
+
 ## Testing
 
 `src/**/*.test.ts` runs against the TypeScript sources; Node strips the types,

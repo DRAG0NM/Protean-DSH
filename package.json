@@ -1,6 +1,6 @@
 {
   "name": "@drag0nm/protean",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Circuit design as data: a schematic, netlist and ERC engine that gives DeepSeek Harness agents a native EDA workflow.",
   "license": "MIT",
   "author": "DRAG0NM",
@@ -58,7 +58,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test --test-isolation=none \"src/**/*.test.ts\"",
     "verify": "node scripts/smoke.js",
-    "check": "tsc -p tsconfig.json --noEmit && node --test --test-isolation=none \"src/**/*.test.ts\" && tsc -p tsconfig.json && node scripts/smoke.js",
+    "verify:design": "node scripts/verify-design.js examples/nand/design.json examples/nand/testbench.json",
+    "example:nand": "node scripts/make-example-nand.js",
+    "check": "tsc -p tsconfig.json --noEmit && node --test --test-isolation=none \"src/**/*.test.ts\" && tsc -p tsconfig.json && node scripts/smoke.js && node scripts/verify-design.js examples/nand/design.json examples/nand/testbench.json",
     "prepare": "tsc -p tsconfig.json",
     "serve": "node bin/protean-mcp.js"
   },
