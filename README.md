@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.7.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.8.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -29,11 +29,11 @@ The engine has no dependency on the Harness or on any editor. The DSH plugin is 
 | PCB | Board, footprint, pad, track and via document; a package library (DIP, SOIC, SOT-23, 0603, 0805, TO-92) mapped from the schematic; net-aware routing and clearance checking; two-layer rendering |
 | Diff | Compare two revisions: parts added, removed, moved or revalued, and pins moving between nets |
 | Simulation | Four-valued evaluation: net levels, gate outputs, contention, floating inputs and oscillation; clocked sampling into a waveform over N cycles |
-| Verification | A testbench file: stimulus states and expected net levels, reported per case and as a CI exit code |
+| Verification | A testbench file: stimulus states and expected net levels, either combinational or after N clock edges, reported per case and as a CI exit code |
 | Output | Bill of materials as a table or CSV, standalone SVG rendering, canonical JSON export |
 | Editing | Immutable edits, undo and redo over whole documents, import and export |
 
-The package library is a fixed set of standard packages, not a vendor library, and a through-hole part is modelled as top-layer pads because the document has no drill table yet. The engine does not import a device library from a vendor `.LIB` or drive a commercial EDA suite. The clocked simulation is discrete: there are no propagation delays or setup and hold windows, and a part without a logic model is reported rather than guessed at. Testbench cases are combinational; asserting a state after N clock edges is planned, not implemented. Those are the next steps, not claims.
+The package library is a fixed set of standard packages, not a vendor library, and a through-hole part is modelled as top-layer pads because the document has no drill table yet. The engine does not import a device library from a vendor `.LIB` or drive a commercial EDA suite. The clocked simulation is discrete: there are no propagation delays or setup and hold windows, and a part without a logic model is reported rather than guessed at. Those are the next steps, not claims.
 
 ## Install
 
@@ -109,7 +109,7 @@ Coordinates are integer ticks of 0.01 inch. Integers keep connectivity exact: a 
 
 ### Verify a design
 
-`examples/nand` is the whole workflow in one directory: a schematic, a testbench beside it, and one command.
+`examples/nand` and `examples/toggle` are the whole workflow in one directory each: a schematic, a testbench beside it, and one command.
 
 ```sh
 npm run build
@@ -123,6 +123,8 @@ ok only first input high
 ok only second input high
 ok both inputs high
 ```
+
+The `toggle` example does the same for a clocked circuit: its cases assert Q after one, two and four rising edges, against a 74HC74 wired back on itself.
 
 The same command exits non-zero when the circuit stops matching its expectations, which is what lets a schematic be reviewed in CI like any other artefact.
 
@@ -162,7 +164,6 @@ The unit tests import the TypeScript sources directly: Node strips the types, so
 
 ## Roadmap
 
-- Clocked testbench cases, so a counter or a divider can be asserted after N clock edges.
 - Device libraries: read a vendor `.LIB` into the symbol model, with pin mapping and properties.
 - PCB authoring: interactive footprint placement, vias and multi-layer routing on top of the current rule check.
 - Layout assistance: connectivity-aware placement, and routing that also avoids other pins and existing wires.

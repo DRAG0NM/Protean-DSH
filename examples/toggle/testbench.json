@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "supply rails",
+      "expect": {
+        "GND": "0",
+        "VCC": "1"
+      }
+    },
+    {
+      "name": "after one rising edge",
+      "cycles": 1,
+      "expect": {
+        "Q": "1"
+      }
+    },
+    {
+      "name": "after two rising edges",
+      "cycles": 2,
+      "expect": {
+        "Q": "0"
+      }
+    },
+    {
+      "name": "after four rising edges",
+      "cycles": 4,
+      "expect": {
+        "Q": "0"
+      }
+    }
+  ]
+}

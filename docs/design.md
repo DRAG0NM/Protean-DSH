@@ -378,11 +378,16 @@ Two decisions make the testbench worth keeping:
   previously recorded waveform would fail on every harmless change and pass on a
   similar-looking bug. Explicit levels say what the circuit is supposed to do.
 
-The primitive is combinational at the moment: each case is one stimulus state and
-the steady-state levels it produces. A clocked case — "after three rising edges,
-Q is 1" — is a natural extension of the same file format and is not implemented
-yet. It is listed as a gap rather than approximated by sampling the clocked
-simulator and pretending the first row is a test.
+The primitive has two forms. A combinational case sets stimuli and asserts the
+steady-state levels they produce. A clocked case names a number of cycles and
+asserts the levels sampled after the last rising edge — "after two edges, Q is
+0". Both live in the same file and the same list, because a circuit usually has
+a supply-and-idle check next to its sequence check.
+
+A clocked case is still an observation, not a timing assertion. It says what the
+net settled at after N edges; it does not say when within the cycle it changed,
+and it cannot express a race or a setup violation, because the model has no
+delays to violate.
 
 ## Testing
 

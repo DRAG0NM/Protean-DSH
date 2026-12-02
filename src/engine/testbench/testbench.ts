@@ -15,11 +15,19 @@
  */
 
 import type { Design } from '../design.ts'
-import { simulate, type LogicLevel, type SimDiagnostic } from '../sim/index.ts'
+import {
+  simulate,
+  simulateClocked,
+  type LogicLevel,
+  type SimDiagnostic,
+} from '../sim/index.ts'
 import { DesignError, compareNatural } from '../util.ts'
 
 /** Format version written into every testbench document. */
 export const TESTBENCH_VERSION = 1
+
+/** Upper bound on `cycles` for a clocked case; mirrors the clocked simulator. */
+export const MAX_CLOCKED_CYCLES = 1000
 
 /** One case: a stimulus setup and the net levels it should produce. */
 export interface TestbenchCase {
@@ -27,6 +35,12 @@ export interface TestbenchCase {
   name: string
   /** Overrides the level of a `LOGICSTATE` part, keyed by reference designator. */
   states?: Record<string, '0' | '1'>
+  /**
+   * When present, the case is clocked: step this many clock cycles and compare
+   * against the levels sampled after the last rising edge. When absent the case
+   * is combinational and compares against a single settled state.
+   */
+  cycles?: number
   /** Net name to expected level. */
   expect: Record<string, LogicLevel>
 }
@@ -146,6 +160,21 @@ function parseCase(value: unknown, index: number, seenNames: Set<string>): Testb
     expect: sortLevels(expected as Record<string, LogicLevel>),
   }
   if (states !== undefined) testCase.states = states
+
+  if (value.cycles !== undefined) {
+    const cycles = value.cycles
+    if (
+      typeof cycles !== 'number' ||
+      !Number.isInteger(cycles) ||
+      cycles < 1 ||
+      cycles > MAX_CLOCKED_CYCLES
+    ) {
+      throw new DesignError(`cycles must be an integer between 1 and ${MAX_CLOCKED_CYCLES}`, {
+        path: `${path}.cycles`,
+      })
+    }
+    testCase.cycles = cycles
+  }
   return testCase
 }
 
@@ -200,16 +229,15 @@ export function parseTestbench(input: string | object): Testbench {
  */
 export function serializeTestbench(testbench: Testbench): string {
   // Stimuli are written before expectations, so a case reads as "set these
-  // inputs, then check these nets".
-  const cases = testbench.cases.map((entry) =>
-    entry.states === undefined
-      ? { name: entry.name, expect: sortLevels(entry.expect) }
-      : {
-          name: entry.name,
-          states: sortLevels(entry.states),
-          expect: sortLevels(entry.expect),
-        },
-  )
+  // inputs, then check these nets". `cycles` sits between them for the same
+  // reason: it is part of the setup, not part of the assertion.
+  const cases = testbench.cases.map((entry) => {
+    const body: Record<string, unknown> = { name: entry.name }
+    if (entry.states !== undefined) body.states = sortLevels(entry.states)
+    if (entry.cycles !== undefined) body.cycles = entry.cycles
+    body.expect = sortLevels(entry.expect)
+    return body
+  })
   return `${JSON.stringify({ version: testbench.version, cases }, null, 2)}\n`
 }
 
@@ -250,8 +278,22 @@ export function runTestbench(
   let failed = 0
 
   for (const testCase of testbench.cases) {
-    const simulation = simulate(design, { states: testCase.states })
-    const levels = levelsByNet(simulation.nets)
+    let nets: readonly { name: string; level: LogicLevel }[]
+    let diagnostics: SimDiagnostic[]
+    if (testCase.cycles === undefined) {
+      const simulation = simulate(design, { states: testCase.states })
+      nets = simulation.nets
+      diagnostics = simulation.diagnostics
+    } else {
+      const simulation = simulateClocked(design, {
+        cycles: testCase.cycles,
+        states: testCase.states,
+      })
+      const last = simulation.samples[simulation.samples.length - 1]
+      nets = last?.nets ?? []
+      diagnostics = simulation.diagnostics
+    }
+    const levels = levelsByNet(nets)
     const expectations: TestbenchExpectation[] = Object.keys(testCase.expect)
       .sort(compareNatural)
       .map((net) => {
@@ -260,11 +302,11 @@ export function runTestbench(
         return { net, expected, actual, ok: actual === expected }
       })
     const matches = expectations.every((entry) => entry.ok)
-    const diagnosed = strict ? simulation.diagnostics.length > 0 : false
+    const diagnosed = strict ? diagnostics.length > 0 : false
     const ok = matches && !diagnosed
     if (ok) passed += 1
     else failed += 1
-    cases.push({ name: testCase.name, ok, expectations, diagnostics: simulation.diagnostics })
+    cases.push({ name: testCase.name, ok, expectations, diagnostics })
   }
 
   return { ok: failed === 0, passed, failed, cases }

@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.7.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.8.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -29,11 +29,11 @@ Die Engine hängt weder vom Harness noch von einem Editor ab. Das DSH-Plugin ist
 | PCB | Dokument aus Platine, Footprint, Pad, Leiterbahn und Via; eine aus dem Schaltplan zugeordnete Package-Bibliothek (DIP, SOIC, SOT-23, 0603, 0805, TO-92); netzbewusstes Routing und Abstandsprüfung; zweilagiges Rendering |
 | Diff | Vergleicht zwei Revisionen: hinzugefügte, entfernte, verschobene oder im Wert geänderte Bauteile sowie Pins, die zwischen Netzen wechseln |
 | Simulation | Vierwertige Auswertung: Net-Pegel, Gatterausgänge, Konflikte, schwebende Eingänge und Oszillation; getaktete Abtastung in eine Wellenform über N Zyklen |
-| Verifikation | Eine Testbench-Datei: Stimulus-Zustände und erwartete Net-Pegel, pro Fall und als CI-Exit-Code gemeldet |
+| Verifikation | Eine Testbench-Datei: Stimulus-Zustände und erwartete Net-Pegel – kombinatorisch oder nach N Taktflanken –, pro Fall und als CI-Exit-Code gemeldet |
 | Ausgabe | Stückliste als Tabelle oder CSV, eigenständiges SVG-Rendering, kanonischer JSON-Export |
 | Bearbeitung | Unveränderliche Bearbeitung, Rückgängig/Wiederholen über ganze Dokumente, Import und Export |
 
-Die Package-Bibliothek ist ein fester Satz Standardgehäuse, keine Herstellerbibliothek; ein THT-Bauteil wird als Pad auf der obersten Lage modelliert, weil das Dokument noch keine Bohrtabelle hat. Die Engine importiert keine Bauteilbibliothek aus einer `.LIB` eines Herstellers und steuert keine kommerzielle EDA-Suite an. Die getaktete Simulation ist diskret: Es gibt keine Laufzeiten und keine Setup-/Hold-Fenster, und ein Bauteil ohne Logikmodell wird gemeldet statt geraten. Testbench-Fälle sind kombinatorisch; einen Zustand nach N Taktflanken zu prüfen, ist geplant, aber nicht implementiert. Das sind die nächsten Schritte, nicht der aktuelle Funktionsumfang.
+Die Package-Bibliothek ist ein fester Satz Standardgehäuse, keine Herstellerbibliothek; ein THT-Bauteil wird als Pad auf der obersten Lage modelliert, weil das Dokument noch keine Bohrtabelle hat. Die Engine importiert keine Bauteilbibliothek aus einer `.LIB` eines Herstellers und steuert keine kommerzielle EDA-Suite an. Die getaktete Simulation ist diskret: Es gibt keine Laufzeiten und keine Setup-/Hold-Fenster, und ein Bauteil ohne Logikmodell wird gemeldet statt geraten. Das sind die nächsten Schritte, nicht der aktuelle Funktionsumfang.
 
 ## Installation
 
@@ -109,7 +109,7 @@ Koordinaten sind ganzzahlige Ticks von 0,01 Zoll. Ganzzahlen halten die Konnekti
 
 ### Ein Design verifizieren
 
-`examples/nand` ist der gesamte Workflow in einem Verzeichnis: ein Schaltplan, eine Testbench daneben und ein Befehl.
+`examples/nand` und `examples/toggle` sind jeweils der gesamte Workflow in einem Verzeichnis: ein Schaltplan, eine Testbench daneben und ein Befehl.
 
 ```sh
 npm run build
@@ -123,6 +123,8 @@ ok only first input high
 ok only second input high
 ok both inputs high
 ```
+
+Das Beispiel `toggle` macht dasselbe für eine getaktete Schaltung: Seine Fälle prüfen Q nach einer, zwei und vier steigenden Flanken an einem 74HC74, das auf sich selbst zurückgeführt ist.
 
 Derselbe Befehl endet mit einem Exit-Code ungleich null, wenn die Schaltung ihre Erwartungen nicht mehr erfüllt – so lässt sich ein Schaltplan in CI wie jedes andere Artefakt prüfen.
 
@@ -162,7 +164,6 @@ Die Unit-Tests importieren die TypeScript-Quellen direkt: Node entfernt die Type
 
 ## Roadmap
 
-- Getaktete Testbench-Fälle: damit ein Zähler oder Teiler nach N Taktflanken geprüft werden kann.
 - Bauteilbibliotheken: eine `.LIB` eines Herstellers in das Symbolmodell einlesen, mit Pin-Mapping und Eigenschaften.
 - PCB-Erstellung: interaktive Footprint-Platzierung, Vias und mehrlagiges Routing auf der aktuellen Regelprüfung.
 - Layout-Unterstützung: konnektivitätsbewusstes Platzieren und Routing, das auch andere Pins und vorhandene Leitungen meidet.
