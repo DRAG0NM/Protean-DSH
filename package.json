@@ -1,0 +1,81 @@
+{
+  "name": "@drag0nm/protean",
+  "version": "0.1.0",
+  "description": "Circuit design as data: a schematic, netlist and ERC engine that gives DeepSeek Harness agents a native EDA workflow.",
+  "license": "MIT",
+  "author": "DRAG0NM",
+  "homepage": "https://github.com/DRAG0NM/Protean#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DRAG0NM/Protean.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DRAG0NM/Protean/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "eda",
+    "schematic",
+    "netlist",
+    "electronics",
+    "erc"
+  ],
+  "type": "module",
+  "main": "./dist/plugin.js",
+  "types": "./dist/plugin.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/plugin.d.ts",
+      "import": "./dist/plugin.js"
+    },
+    "./engine": {
+      "types": "./dist/engine/index.d.ts",
+      "import": "./dist/engine/index.js"
+    }
+  },
+  "bin": {
+    "protean-mcp": "./bin/protean-mcp.js"
+  },
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "!dist/**/*.test.js",
+    "!dist/**/*.test.d.ts",
+    "bin/*.js",
+    "cordis.patch.yml",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "README.md",
+    "README.zh-CN.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test --test-isolation=none \"src/**/*.test.ts\"",
+    "verify": "node scripts/smoke.js",
+    "check": "tsc -p tsconfig.json --noEmit && node --test --test-isolation=none \"src/**/*.test.ts\" && tsc -p tsconfig.json && node scripts/smoke.js",
+    "prepare": "tsc -p tsconfig.json",
+    "serve": "node bin/protean-mcp.js"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

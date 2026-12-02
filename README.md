@@ -1,0 +1,139 @@
+<p align="center">
+  <img src="docs/images/banner.svg" alt="Protean — circuit design as data" width="100%">
+</p>
+
+<p align="center">
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
+</p>
+
+<p align="center">
+  <img alt="version" src="https://img.shields.io/badge/version-0.1.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
+</p>
+
+Protean gives a DeepSeek Harness (DSH) agent a circuit it can read, edit and check. A schematic is kept as a plain JSON document — integer grid coordinates, a symbol library, wires, junctions and labels — and the netlist, the electrical rules check, the bill of materials and the drawing are all derived from that document.
+
+The engine has no dependency on the Harness or on any editor. The DSH plugin is one door into it; a Model Context Protocol server is the other. Nothing here opens a GUI, so every operation is testable, diffable and reviewable in a normal code review.
+
+## What it does today
+
+| Area | Covered |
+|---|---|
+| Schematic | Symbol library, placement, rotation and mirroring, orthogonal wiring, junctions, net labels |
+| Connectivity | Netlist derivation with T joints, junctions, crossing rules and stranded-pin detection |
+| Checks | Unconnected pins, output conflicts, conflicting labels and power names, single-pin and floating nets, pins off the sheet |
+| Output | Bill of materials as a table or CSV, standalone SVG rendering, canonical JSON export |
+| Editing | Immutable edits, undo and redo over whole documents, import and export |
+
+The engine does not yet do PCB layout, design rule checking on copper, device-library import from a vendor `.LIB`, or a native bridge to a commercial EDA suite. Those are the next steps, not claims.
+
+## Install
+
+Protean is not on npm yet. Install it from a checkout:
+
+```sh
+git clone https://github.com/DRAG0NM/Protean.git
+cd Protean
+npm ci
+npm run build
+dsh plugin --profile web add .
+```
+
+Restart the profile (`dsh web`, or the Desktop app) so the Host loads the built plugin. The tools appear as `protean_*` in the next session.
+
+The package declares `dsh.bundle.patch`, so `dsh plugin add` treats it as a bundle. The Harness packages it imports are peer dependencies on purpose: a second physical copy of `@deepseek-ai/dsh-tools` would shadow the running Harness copy and split the tool registry.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `protean_library` | List the symbols that can be placed, with their pin counts |
+| `protean_new` | Start an empty schematic in this session |
+| `protean_status` | Report what is on the sheet and whether undo or redo is available |
+| `protean_add_part` | Place a part and return its reference designator |
+| `protean_update_part` | Move, rotate, mirror or revalue a placed part |
+| `protean_delete_part` | Remove a part and the wires that ended on its pins |
+| `protean_connect` | Wire two pins together, adding junctions where needed |
+| `protean_wire` | Draw orthogonal wires between two points |
+| `protean_junction` | Add a junction so crossing or overlapping wires join |
+| `protean_label` | Name a net |
+| `protean_netlist` | Derive the nets and list the pins on each |
+| `protean_check` | Run the electrical rules check |
+| `protean_bom` | Group the parts into a bill of materials, as a table or CSV |
+| `protean_render` | Render the sheet as a standalone SVG document |
+| `protean_export` | Return the whole design as canonical JSON text |
+| `protean_import` | Replace the open design with an exported document |
+| `protean_undo`, `protean_redo` | Walk the edit history |
+
+Designs live in memory, keyed by session. Protean does not write files: `protean_export` and `protean_render` hand back text, and the agent saves it with its own filesystem tool, so every write stays under the Harness sandbox policy instead of beside it.
+
+## The design document
+
+```json
+{
+  "version": 1,
+  "sheet": { "width": 1100, "height": 850 },
+  "parts": [
+    { "ref": "R1", "symbol": "R", "at": { "x": 100, "y": 140 }, "rotation": 0, "mirror": "none", "value": "10k", "properties": {} }
+  ],
+  "wires": [{ "id": "w1", "a": { "x": 100, "y": 100 }, "b": { "x": 100, "y": 120 } }],
+  "junctions": [],
+  "labels": [{ "net": "OUT", "at": { "x": 100, "y": 160 } }]
+}
+```
+
+Coordinates are integer ticks of 0.01 inch. Integers keep connectivity exact: a junction and a wire end at the same place share a key, with no floating-point tolerance to tune. Serialization is canonical — parts, wires, junctions and labels are sorted and normalized — so the same schematic always produces the same bytes and a diff means something.
+
+The format and the decisions behind it are in [docs/design.md](https://github.com/DRAG0NM/Protean/blob/main/docs/design.md).
+
+## Model Context Protocol
+
+Clients that speak MCP can use the same engine through a stdio server:
+
+```json
+{
+  "mcpServers": {
+    "protean": {
+      "command": "node",
+      "args": ["D:\\path\\to\\Protean\\bin\\protean-mcp.js"]
+    }
+  }
+}
+```
+
+The server answers `initialize`, `tools/list` and `tools/call`, and one process holds one design.
+
+## Development
+
+Node 24 is what the toolchain is tested on; the published `dist` is plain JavaScript and runs on Node 22.19 or newer.
+
+```sh
+npm ci
+npm run build      # tsc: src/*.ts -> dist/*.js with rewritten .js imports
+npm run typecheck
+npm test           # unit tests, run straight from TypeScript
+npm run verify     # end-to-end checks against dist, including the MCP channel
+npm run check      # all of the above
+```
+
+The unit tests import the TypeScript sources directly: Node strips the types, so there is no build step between an edit and a result. They run with `--test-isolation=none`, which keeps the runner in one process — that is required in sandboxes that refuse to spawn subprocesses, and it is faster everywhere.
+
+## Roadmap
+
+- Device libraries: read a vendor `.LIB` into the symbol model, with pin mapping and properties.
+- PCB: board outline, footprints, two-layer routing and clearance checking.
+- Layout assistance: anchor-aware placement and orthogonal routing that avoids existing geometry.
+- Simulation and firmware: stimuli, net sampling and a compiler round trip.
+- A native bridge to the Proteus (Labcenter) suite, so a sheet authored here can be opened, simulated and manufactured there.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Third-party notes are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Official DSH resources
+
+- [DeepSeek Harness repository](https://github.com/deepseek-ai/deepseek-harness)
+- [First plugin guide](https://deepseek-harness.github.io/deepseek-harness/develop/basic/)
+- [Packaging and installing a plugin](https://deepseek-harness.github.io/deepseek-harness/develop/basic/publish)

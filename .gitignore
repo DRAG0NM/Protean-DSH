@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.npm-cache/
+
+# Build output
+dist/
+lib/
+coverage/
+*.tsbuildinfo
+
+# Local scratch
+.tmp/
+.scratch/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local designs and exported artefacts produced while trying the plugin out
+*.local.json
+*.local.svg
+examples/.out/

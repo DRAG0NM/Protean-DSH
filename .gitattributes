@@ -1,0 +1,8 @@
+# Normalize everything to LF in the repository, whatever the checkout platform.
+* text=auto eol=lf
+
+# Binary assets keep their bytes.
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary

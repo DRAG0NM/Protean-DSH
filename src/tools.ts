@@ -1,0 +1,490 @@
+/**
+ * The tool layer, free of any Harness import so it can be exercised directly in
+ * tests and reused by the MCP server.
+ *
+ * A tool spec is a name, a description written for a model, a parameter map and
+ * a `run` function that returns the text the model reads. The Harness wrapper
+ * in `plugin.ts` only adapts these specs to `defineTool`.
+ *
+ * Designs live in memory, keyed by session. Nothing is written to disk here:
+ * `protean_export` hands the document back as text so the agent saves it with
+ * its own filesystem tool, which keeps every write under the Harness sandbox
+ * policy instead of beside it.
+ *
+ * @module protean/tools
+ */
+
+import type { ParametersSpec } from '@deepseek-ai/dsh-tools'
+import {
+  DEFAULT_SHEET,
+  DesignError,
+  addJunction,
+  addLabel,
+  addPart,
+  bomToCsv,
+  buildBom,
+  checkDesign,
+  connectPins,
+  connectPoints,
+  createDesign,
+  createJournal,
+  deletePart,
+  deriveNetlist,
+  describeLibrary,
+  formatBom,
+  formatCheck,
+  formatDesign,
+  formatNetlist,
+  movePart,
+  normalizeMirror,
+  normalizeRotation,
+  parseDesign,
+  renderSvg,
+  rotatePart,
+  serializeDesign,
+  setPartValue,
+  type Design,
+  type Journal,
+  type Mirror,
+} from './engine/index.ts'
+
+/** What a tool run needs from the caller. */
+export interface ToolContext {
+  /** Identifies the design this call belongs to. */
+  sessionKey: string
+  signal?: AbortSignal
+}
+
+/** One tool, independent of the Harness. */
+export interface ToolSpec {
+  name: string
+  description: string
+  parameters: ParametersSpec
+  run: (args: Record<string, unknown>, context: ToolContext) => string | Promise<string>
+}
+
+interface SessionState {
+  journal: Journal
+  /** Label of the design as the user last saw it. */
+  title: string
+}
+
+const sessions = new Map<string, SessionState>()
+
+/** Drop every in-memory design; used by tests. */
+export function resetSessions(): void {
+  sessions.clear()
+}
+
+function requireState(context: ToolContext): SessionState {
+  const state = sessions.get(context.sessionKey)
+  if (!state) {
+    throw new Error('no design is open in this session; call protean_new or protean_import first')
+  }
+  return state
+}
+
+function putState(context: ToolContext, state: SessionState): void {
+  sessions.set(context.sessionKey, state)
+}
+
+function requireString(args: Record<string, unknown>, key: string): string {
+  const value = args[key]
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error(`the ${key} argument must be a non-empty string`)
+  }
+  return value
+}
+
+function optionalString(args: Record<string, unknown>, key: string): string | undefined {
+  const value = args[key]
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'string') throw new Error(`the ${key} argument must be a string`)
+  return value
+}
+
+function requireNumber(args: Record<string, unknown>, key: string): number {
+  const value = args[key]
+  const numeric = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(numeric)) throw new Error(`the ${key} argument must be a number`)
+  return numeric
+}
+
+function optionalNumber(args: Record<string, unknown>, key: string): number | undefined {
+  const value = args[key]
+  if (value === undefined || value === null) return undefined
+  return requireNumber(args, key)
+}
+
+function optionalBoolean(args: Record<string, unknown>, key: string): boolean | undefined {
+  const value = args[key]
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'boolean') throw new Error(`the ${key} argument must be true or false`)
+  return value
+}
+
+function pointFrom(args: Record<string, unknown>): { x: number; y: number } {
+  return { x: requireNumber(args, 'x'), y: requireNumber(args, 'y') }
+}
+
+function describeHistory(state: SessionState): string {
+  const journal = state.journal
+  const undo = journal.canUndo() ? `undo available: ${journal.nextUndoLabel()}` : 'nothing to undo'
+  const redo = journal.canRedo() ? 'redo available' : 'nothing to redo'
+  return `${undo}; ${redo}`
+}
+
+function statusLine(state: SessionState): string {
+  return `${formatDesign(state.journal.current())}. ${describeHistory(state)}.`
+}
+
+/** Build the tool catalogue. */
+export function createToolSpecs(): ToolSpec[] {
+  return [
+    {
+      name: 'protean_library',
+      description:
+        'List the schematic symbols this engine can place, with their pin counts. Use it before adding a part when you are unsure of a symbol name.',
+      parameters: {},
+      run() {
+        const rows = describeLibrary().map(
+          (entry) => `${entry.name.padEnd(9)} ${entry.title.padEnd(24)} ${entry.pins} pin(s)`,
+        )
+        return ['Library symbols:', ...rows].join('\n')
+      },
+    },
+    {
+      name: 'protean_new',
+      description:
+        'Start a new empty schematic in this session, replacing any design already open. Coordinates are 0.01 inch ticks on a sheet that defaults to 1100 by 850.',
+      parameters: {
+        width: { type: 'number', description: `Sheet width in ticks. Default ${DEFAULT_SHEET.width}.` },
+        height: { type: 'number', description: `Sheet height in ticks. Default ${DEFAULT_SHEET.height}.` },
+      },
+      run(args, context) {
+        const width = optionalNumber(args, 'width')
+        const height = optionalNumber(args, 'height')
+        const design = createDesign({
+          sheet: {
+            ...(width === undefined ? {} : { width }),
+            ...(height === undefined ? {} : { height }),
+          },
+        })
+        const state: SessionState = { journal: createJournal(design), title: 'untitled' }
+        putState(context, state)
+        return `Started an empty schematic. ${statusLine(state)}`
+      },
+    },
+    {
+      name: 'protean_status',
+      description:
+        'Report what is on the open schematic and whether undo or redo is available.',
+      parameters: {},
+      run(_args, context) {
+        return statusLine(requireState(context))
+      },
+    },
+    {
+      name: 'protean_add_part',
+      description:
+        'Place a part on the schematic. Returns the reference designator it was given. Pin names of the placed symbol can be read with protean_library or the netlist.',
+      parameters: {
+        symbol: { type: 'string', required: true, description: 'Library symbol name, for example R, C, NE555.' },
+        x: { type: 'number', required: true, description: 'Part origin x in ticks.' },
+        y: { type: 'number', required: true, description: 'Part origin y in ticks.' },
+        ref: { type: 'string', description: 'Force a reference designator instead of the next free one.' },
+        value: { type: 'string', description: 'Value printed on the sheet, for example 10k.' },
+        rotation: { type: 'integer', enum: [0, 90, 180, 270], description: 'Rotation in degrees clockwise.' },
+        mirror: { type: 'string', enum: ['none', 'x', 'y'], description: 'Mirror the symbol in its own frame.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const symbol = requireString(args, 'symbol')
+        const at = pointFrom(args)
+        const spec = {
+          symbol,
+          at,
+          ...(optionalString(args, 'ref') === undefined ? {} : { ref: optionalString(args, 'ref') as string }),
+          ...(optionalString(args, 'value') === undefined ? {} : { value: optionalString(args, 'value') as string }),
+          ...(optionalNumber(args, 'rotation') === undefined
+            ? {}
+            : { rotation: normalizeRotation(optionalNumber(args, 'rotation')) }),
+          ...(optionalString(args, 'mirror') === undefined
+            ? {}
+            : { mirror: normalizeMirror(optionalString(args, 'mirror')) as Mirror }),
+        }
+        let placed = ''
+        const design = state.journal.apply(`add ${symbol}`, (current) => {
+          const result = addPart(current, spec)
+          placed = result.ref
+          return result.design
+        })
+        const pins = design.parts.find((part) => part.ref === placed)
+        return `Placed ${placed} (${pins ? pins.symbol : symbol}) at ${at.x},${at.y}. ${formatDesign(design)}.`
+      },
+    },
+    {
+      name: 'protean_update_part',
+      description:
+        'Change a placed part: move it, rotate it by whole quarter turns, mirror it, or set the value printed on the sheet. Only the fields you pass change.',
+      parameters: {
+        ref: { type: 'string', required: true, description: 'Reference designator of the part to change.' },
+        x: { type: 'number', description: 'New origin x in ticks.' },
+        y: { type: 'number', description: 'New origin y in ticks.' },
+        rotation: { type: 'integer', enum: [0, 90, 180, 270], description: 'Set the absolute rotation.' },
+        rotateBy: { type: 'integer', enum: [90, 180, 270], description: 'Turn clockwise by this many degrees.' },
+        mirror: { type: 'string', enum: ['none', 'x', 'y'], description: 'Set the mirror mode.' },
+        value: { type: 'string', description: 'Set the value printed on the sheet.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const ref = requireString(args, 'ref')
+        const rotation = optionalNumber(args, 'rotation')
+        const rotateBy = optionalNumber(args, 'rotateBy')
+        const mirror = optionalString(args, 'mirror')
+        const value = optionalString(args, 'value')
+        const x = optionalNumber(args, 'x')
+        const y = optionalNumber(args, 'y')
+        const design = state.journal.apply(`update ${ref}`, (current) => {
+          let next: Design = current
+          if (x !== undefined || y !== undefined) {
+            const existing = next.parts.find((part) => part.ref === ref)
+            if (!existing) throw new DesignError(`no part ${JSON.stringify(ref)} on the sheet`)
+            next = movePart(next, ref, {
+              x: x === undefined ? existing.at.x : x,
+              y: y === undefined ? existing.at.y : y,
+            })
+          }
+          if (rotation !== undefined) {
+            const existing = next.parts.find((part) => part.ref === ref)
+            if (!existing) throw new DesignError(`no part ${JSON.stringify(ref)} on the sheet`)
+            const delta = (normalizeRotation(rotation) - existing.rotation + 360) % 360
+            if (delta !== 0) next = rotatePart(next, ref, delta / 90)
+          }
+          if (rotateBy !== undefined) next = rotatePart(next, ref, normalizeRotation(rotateBy) / 90)
+          if (mirror !== undefined) {
+            const part = next.parts.find((entry) => entry.ref === ref)
+            if (!part) throw new DesignError(`no part ${JSON.stringify(ref)} on the sheet`)
+            next = {
+              ...next,
+              parts: next.parts.map((entry) =>
+                entry.ref === ref ? { ...entry, mirror: normalizeMirror(mirror) as Mirror } : entry,
+              ),
+            }
+          }
+          if (value !== undefined) next = setPartValue(next, ref, value)
+          return next
+        })
+        return `Updated ${ref}. ${formatDesign(design)}.`
+      },
+    },
+    {
+      name: 'protean_delete_part',
+      description:
+        'Remove a part and the wires that ended on its pins.',
+      parameters: {
+        ref: { type: 'string', required: true, description: 'Reference designator of the part to remove.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const ref = requireString(args, 'ref')
+        const design = state.journal.apply(`delete ${ref}`, (current) => deletePart(current, ref))
+        return `Removed ${ref}. ${formatDesign(design)}.`
+      },
+    },
+    {
+      name: 'protean_connect',
+      description:
+        'Connect two pins with orthogonal wires, adding junctions where a wire would otherwise cross an existing one. Connecting pins that already share a net changes nothing.',
+      parameters: {
+        fromRef: { type: 'string', required: true, description: 'Reference designator of the first part.' },
+        fromPin: { type: 'string', required: true, description: 'Pin designator on the first part, for example 3.' },
+        toRef: { type: 'string', required: true, description: 'Reference designator of the second part.' },
+        toPin: { type: 'string', required: true, description: 'Pin designator on the second part.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const fromRef = requireString(args, 'fromRef')
+        const fromPin = requireString(args, 'fromPin')
+        const toRef = requireString(args, 'toRef')
+        const toPin = requireString(args, 'toPin')
+        let wires: string[] = []
+        let alreadyConnected = false
+        const design = state.journal.apply(`connect ${fromRef}.${fromPin} to ${toRef}.${toPin}`, (current) => {
+          const result = connectPins(current, { ref: fromRef, pin: fromPin }, { ref: toRef, pin: toPin })
+          wires = result.wires
+          alreadyConnected = result.alreadyConnected
+          return result.design
+        })
+        if (alreadyConnected) {
+          return `${fromRef}.${fromPin} and ${toRef}.${toPin} already share a net; nothing changed.`
+        }
+        return `Connected ${fromRef}.${fromPin} to ${toRef}.${toPin} with ${wires.length} wire(s). ${formatDesign(design)}.`
+      },
+    },
+    {
+      name: 'protean_wire',
+      description:
+        'Draw wires between two points, orthogonal to each other. Use it for buses, stubs and geometry that is not a pin-to-pin connection.',
+      parameters: {
+        x1: { type: 'number', required: true, description: 'Start x in ticks.' },
+        y1: { type: 'number', required: true, description: 'Start y in ticks.' },
+        x2: { type: 'number', required: true, description: 'End x in ticks.' },
+        y2: { type: 'number', required: true, description: 'End y in ticks.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const from = { x: requireNumber(args, 'x1'), y: requireNumber(args, 'y1') }
+        const to = { x: requireNumber(args, 'x2'), y: requireNumber(args, 'y2') }
+        let wires = 0
+        let junctions = 0
+        const design = state.journal.apply('draw wire', (current) => {
+          const result = connectPoints(current, from, to)
+          wires = result.wires.length
+          junctions = result.junctions.length
+          return result.design
+        })
+        return `Drew ${wires} wire(s) and ${junctions} junction(s). ${formatDesign(design)}.`
+      },
+    },
+    {
+      name: 'protean_junction',
+      description:
+        'Add a junction dot so crossing or overlapping wires join at a point.',
+      parameters: {
+        x: { type: 'number', required: true, description: 'Junction x in ticks.' },
+        y: { type: 'number', required: true, description: 'Junction y in ticks.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const at = pointFrom(args)
+        const design = state.journal.apply(`junction ${at.x},${at.y}`, (current) => addJunction(current, at))
+        return `Added a junction at ${at.x},${at.y}. ${formatDesign(design)}.`
+      },
+    },
+    {
+      name: 'protean_label',
+      description:
+        'Name a net by attaching a label to a point on it. A labelled net keeps that name in the netlist and in reports.',
+      parameters: {
+        net: { type: 'string', required: true, description: 'Net name, for example OUT or VCC.' },
+        x: { type: 'number', required: true, description: 'Label x in ticks.' },
+        y: { type: 'number', required: true, description: 'Label y in ticks.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const net = requireString(args, 'net')
+        const at = pointFrom(args)
+        const design = state.journal.apply(`label ${net}`, (current) => addLabel(current, net, at))
+        return `Labelled the net at ${at.x},${at.y} as ${net}. ${formatDesign(design)}.`
+      },
+    },
+    {
+      name: 'protean_netlist',
+      description:
+        'Derive the nets from the current schematic geometry and list the pins on each one.',
+      parameters: {},
+      run(_args, context) {
+        const state = requireState(context)
+        return formatNetlist(deriveNetlist(state.journal.current()))
+      },
+    },
+    {
+      name: 'protean_check',
+      description:
+        'Run the electrical rules check: unconnected pins, outputs shorted together, single-pin nets and similar. Returns one finding per line.',
+      parameters: {
+        includeInfo: { type: 'boolean', description: 'Also report crossings that carry no junction.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const result = checkDesign(state.journal.current(), {
+          includeInfo: optionalBoolean(args, 'includeInfo') ?? false,
+        })
+        return formatCheck(result)
+      },
+    },
+    {
+      name: 'protean_bom',
+      description:
+        'Group the parts on the sheet into a bill of materials, as a table or as CSV.',
+      parameters: {
+        format: { type: 'string', enum: ['table', 'csv'], description: 'Output format; table by default.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const format = optionalString(args, 'format') ?? 'table'
+        const bom = buildBom(state.journal.current())
+        return format === 'csv' ? bomToCsv(bom) : formatBom(bom)
+      },
+    },
+    {
+      name: 'protean_render',
+      description:
+        'Render the schematic as a standalone SVG document. Save the returned text to a file and open it, or embed it where an image is accepted.',
+      parameters: {
+        theme: { type: 'string', enum: ['light', 'dark'], description: 'Colour theme; light by default.' },
+        padding: { type: 'number', description: 'Margin around the drawing in ticks; 60 by default.' },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const theme = optionalString(args, 'theme') === 'dark' ? 'dark' : 'light'
+        const padding = optionalNumber(args, 'padding')
+        return renderSvg(state.journal.current(), {
+          theme,
+          ...(padding === undefined ? {} : { padding }),
+        })
+      },
+    },
+    {
+      name: 'protean_export',
+      description:
+        'Return the whole schematic as JSON text, so it can be saved to a file. The document is canonical: the same design always serializes to the same bytes.',
+      parameters: {},
+      run(_args, context) {
+        return serializeDesign(requireState(context).journal.current())
+      },
+    },
+    {
+      name: 'protean_import',
+      description:
+        'Replace the open schematic with a design document previously produced by protean_export.',
+      parameters: {
+        design: { type: 'string', required: true, description: 'The design JSON text.' },
+      },
+      run(args, context) {
+        const design = parseDesign(requireString(args, 'design'))
+        const state: SessionState = { journal: createJournal(design), title: 'imported' }
+        putState(context, state)
+        return `Imported a design. ${statusLine(state)}`
+      },
+    },
+    {
+      name: 'protean_undo',
+      description: 'Step the schematic back one edit.',
+      parameters: {},
+      run(_args, context) {
+        const state = requireState(context)
+        return state.journal.undo()
+          ? `Undone. ${statusLine(state)}`
+          : 'There is nothing to undo.'
+      },
+    },
+    {
+      name: 'protean_redo',
+      description: 'Step the schematic forward one undone edit.',
+      parameters: {},
+      run(_args, context) {
+        const state = requireState(context)
+        return state.journal.redo()
+          ? `Redone. ${statusLine(state)}`
+          : 'There is nothing to redo.'
+      },
+    },
+  ]
+}
+
+/** Every tool name this package registers, for documentation and tests. */
+export const TOOL_NAMES: readonly string[] = Object.freeze(
+  createToolSpecs().map((spec) => spec.name),
+)

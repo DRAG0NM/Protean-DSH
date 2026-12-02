@@ -1,0 +1,315 @@
+/**
+ * Built-in symbol library.
+ *
+ * A symbol describes a part's pins and body in the part's own frame, using the
+ * same tick coordinates as the sheet. It carries no supplier data: a design
+ * references a symbol by name and may add free-form `properties`, so the same
+ * document can later be bound to a real device library without changing shape.
+ *
+ * A pin's `kind` is what the electrical rules check reasons about: it is a
+ * claim about the pin's role in the schematic, not about the silicon.
+ *
+ * @module protean/engine/symbols
+ */
+
+import type { Point } from './geometry.ts'
+
+/** Electrical role of a pin, as far as the schematic is concerned. */
+export type PinKind = 'input' | 'output' | 'bidir' | 'passive' | 'power' | 'open'
+
+/** Which edge of the body a pin leaves from, used when drawing. */
+export type PinSide = 'left' | 'right' | 'top' | 'bottom'
+
+export interface SymbolPin {
+  /** Pin designator printed on the symbol, e.g. `1` or `OUT`. */
+  id: string
+  /** Human readable pin name. */
+  name: string
+  kind: PinKind
+  /** Connection point in symbol space. */
+  at: Point
+  side: PinSide
+}
+
+export interface SymbolBody {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+export interface SymbolDefinition {
+  /** Library key used by a design part. */
+  name: string
+  title: string
+  /** Reference designator prefix, e.g. `R`. */
+  prefix: string
+  pins: SymbolPin[]
+  body: SymbolBody
+  /** How far the pin line runs inward from the connection point. */
+  pinLength: number
+  /** Power flags are symbols, not parts to buy. */
+  excludeFromBom?: boolean
+  /** Net name a power flag forces onto its net. */
+  power?: string
+}
+
+interface PinSpec {
+  id: string | number
+  name?: string
+  kind?: PinKind
+  x: number
+  y: number
+  side: PinSide
+}
+
+interface DipPin {
+  id: string | number
+  name?: string
+  kind?: PinKind
+}
+
+interface DipSpec {
+  name: string
+  title: string
+  prefix: string
+  /** Pins ordered top to bottom. */
+  left: DipPin[]
+  /** Pins ordered top to bottom. */
+  right: DipPin[]
+}
+
+interface TwoTerminalSpec {
+  name: string
+  title: string
+  prefix: string
+  halfHeight: number
+  halfWidth: number
+  pinNames?: [string, string]
+}
+
+interface PowerFlagSpec {
+  name: string
+  title: string
+  net: string
+  side: 'top' | 'bottom'
+}
+
+const DEFAULT_PIN_LENGTH = 100
+const DIP_BODY_WIDTH = 200
+const DIP_PIN_PITCH = 100
+
+function pin(spec: PinSpec): SymbolPin {
+  return {
+    id: String(spec.id),
+    name: spec.name ?? String(spec.id),
+    kind: spec.kind ?? 'passive',
+    at: { x: spec.x, y: spec.y },
+    side: spec.side,
+  }
+}
+
+/** Build a dual-in-line style integrated circuit symbol. */
+function dip(spec: DipSpec): SymbolDefinition {
+  const rows = Math.max(spec.left.length, spec.right.length)
+  const top = -((rows - 1) / 2) * DIP_PIN_PITCH
+  const halfWidth = DIP_BODY_WIDTH / 2
+  const reach = halfWidth + DEFAULT_PIN_LENGTH
+  const bodyTop = top - DIP_PIN_PITCH / 2 - 50
+  const bodyBottom = top + (rows - 1) * DIP_PIN_PITCH + DIP_PIN_PITCH / 2 + 50
+
+  const pins: SymbolPin[] = []
+  spec.left.forEach((entry, index) => {
+    pins.push(
+      pin({
+        id: entry.id,
+        name: entry.name,
+        kind: entry.kind,
+        x: -reach,
+        y: top + index * DIP_PIN_PITCH,
+        side: 'left',
+      }),
+    )
+  })
+  spec.right.forEach((entry, index) => {
+    pins.push(
+      pin({
+        id: entry.id,
+        name: entry.name,
+        kind: entry.kind,
+        x: reach,
+        y: top + index * DIP_PIN_PITCH,
+        side: 'right',
+      }),
+    )
+  })
+
+  return {
+    name: spec.name,
+    title: spec.title,
+    prefix: spec.prefix,
+    pins,
+    body: { x1: -halfWidth, y1: bodyTop, x2: halfWidth, y2: bodyBottom },
+    pinLength: DEFAULT_PIN_LENGTH,
+  }
+}
+
+/** Two-terminal passive drawn vertically: pin 1 on top, pin 2 below. */
+function twoTerminal(spec: TwoTerminalSpec): SymbolDefinition {
+  const names = spec.pinNames ?? ['1', '2']
+  return {
+    name: spec.name,
+    title: spec.title,
+    prefix: spec.prefix,
+    pins: [
+      pin({ id: '1', name: names[0], kind: 'passive', x: 0, y: -spec.halfHeight, side: 'top' }),
+      pin({ id: '2', name: names[1], kind: 'passive', x: 0, y: spec.halfHeight, side: 'bottom' }),
+    ],
+    body: {
+      x1: -spec.halfWidth,
+      y1: -spec.halfHeight,
+      x2: spec.halfWidth,
+      y2: spec.halfHeight,
+    },
+    pinLength: 0,
+  }
+}
+
+/** A supply or ground flag: a single power pin that names its net. */
+function powerFlag(spec: PowerFlagSpec): SymbolDefinition {
+  const direction = spec.side === 'top' ? -1 : 1
+  return {
+    name: spec.name,
+    title: spec.title,
+    prefix: '#PWR',
+    pins: [pin({ id: '1', name: spec.net, kind: 'power', x: 0, y: 0, side: spec.side })],
+    body: { x1: -20, y1: Math.min(0, direction * 60), x2: 20, y2: Math.max(0, direction * 60) },
+    pinLength: 0,
+    excludeFromBom: true,
+    power: spec.net,
+  }
+}
+
+const DEFINITIONS: Record<string, SymbolDefinition> = {
+  R: twoTerminal({ name: 'R', title: 'Resistor', prefix: 'R', halfHeight: 20, halfWidth: 8 }),
+  C: twoTerminal({ name: 'C', title: 'Capacitor', prefix: 'C', halfHeight: 20, halfWidth: 12 }),
+  L: twoTerminal({ name: 'L', title: 'Inductor', prefix: 'L', halfHeight: 20, halfWidth: 10 }),
+  D: twoTerminal({
+    name: 'D',
+    title: 'Diode',
+    prefix: 'D',
+    halfHeight: 20,
+    halfWidth: 10,
+    pinNames: ['A', 'K'],
+  }),
+  LED: twoTerminal({
+    name: 'LED',
+    title: 'Light emitting diode',
+    prefix: 'D',
+    halfHeight: 20,
+    halfWidth: 10,
+    pinNames: ['A', 'K'],
+  }),
+  SW_PUSH: twoTerminal({
+    name: 'SW_PUSH',
+    title: 'Push button',
+    prefix: 'SW',
+    halfHeight: 20,
+    halfWidth: 14,
+  }),
+  NE555: dip({
+    name: 'NE555',
+    title: 'Timer IC',
+    prefix: 'U',
+    left: [
+      { id: 1, name: 'GND', kind: 'power' },
+      { id: 2, name: 'TRIG', kind: 'input' },
+      { id: 3, name: 'OUT', kind: 'output' },
+      { id: 4, name: 'RESET', kind: 'input' },
+    ],
+    right: [
+      { id: 8, name: 'VCC', kind: 'power' },
+      { id: 7, name: 'DIS', kind: 'output' },
+      { id: 6, name: 'THR', kind: 'input' },
+      { id: 5, name: 'CTRL', kind: 'input' },
+    ],
+  }),
+  '74HC00': dip({
+    name: '74HC00',
+    title: 'Quad 2-input NAND',
+    prefix: 'U',
+    left: [
+      { id: 1, name: '1A', kind: 'input' },
+      { id: 2, name: '1B', kind: 'input' },
+      { id: 3, name: '1Y', kind: 'output' },
+      { id: 4, name: '2A', kind: 'input' },
+      { id: 5, name: '2B', kind: 'input' },
+      { id: 6, name: '2Y', kind: 'output' },
+      { id: 7, name: 'GND', kind: 'power' },
+    ],
+    right: [
+      { id: 14, name: 'VCC', kind: 'power' },
+      { id: 13, name: '4B', kind: 'input' },
+      { id: 12, name: '4A', kind: 'input' },
+      { id: 11, name: '4Y', kind: 'output' },
+      { id: 10, name: '3B', kind: 'input' },
+      { id: 9, name: '3A', kind: 'input' },
+      { id: 8, name: '3Y', kind: 'output' },
+    ],
+  }),
+  PWR_VCC: powerFlag({ name: 'PWR_VCC', title: 'Supply rail', net: 'VCC', side: 'top' }),
+  PWR_GND: powerFlag({ name: 'PWR_GND', title: 'Ground', net: 'GND', side: 'bottom' }),
+}
+
+const SYMBOLS: ReadonlyMap<string, SymbolDefinition> = new Map(Object.entries(DEFINITIONS))
+
+/**
+ * Look up a symbol by name. Lookup is case-insensitive so a model writing
+ * `ne555` still resolves.
+ *
+ * @throws when the symbol is unknown
+ */
+export function getSymbol(name: string): SymbolDefinition {
+  const key = String(name ?? '')
+  const direct = SYMBOLS.get(key)
+  if (direct) return direct
+  const upper = SYMBOLS.get(key.toUpperCase())
+  if (upper) return upper
+  throw new Error(`unknown symbol ${JSON.stringify(key)}; available: ${symbolNames().join(', ')}`)
+}
+
+export function hasSymbol(name: string): boolean {
+  try {
+    getSymbol(name)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Canonical symbol names, sorted. */
+export function symbolNames(): string[] {
+  return [...SYMBOLS.keys()].sort()
+}
+
+export interface LibraryEntry {
+  name: string
+  title: string
+  prefix: string
+  pins: number
+  power?: string
+}
+
+/** Describe the library for a tool listing. */
+export function describeLibrary(): LibraryEntry[] {
+  return symbolNames().map((name) => {
+    const symbol = SYMBOLS.get(name) as SymbolDefinition
+    return {
+      name: symbol.name,
+      title: symbol.title,
+      prefix: symbol.prefix,
+      pins: symbol.pins.length,
+      ...(symbol.power ? { power: symbol.power } : {}),
+    }
+  })
+}
