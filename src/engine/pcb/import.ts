@@ -3,15 +3,18 @@
  *
  * The schematic is the source of truth for what parts exist and how they are
  * connected; the PCB is a second document that adds physical footprints. This
- * module is that bridge: every part becomes a footprint, every symbol pin
- * becomes a pad, and each pad inherits the net the netlist derive step gives
- * its pin. Power flags are symbols rather than purchasable parts, so they are
- * skipped and reported instead of becoming footprints.
+ * module is that bridge: every physical part becomes a footprint from the real
+ * package library, every symbol pin becomes a pad, and each pad inherits the
+ * net the netlist derive step gives its pin. Power flags and simulation
+ * stimuli are symbols rather than purchasable parts, so they are skipped and
+ * reported instead of becoming footprints.
  *
- * Pad positions are footprint-relative, matching the PCB document model. The
- * grid is deliberately simple and deterministic: parts are sorted by reference
- * designator and packed left to right, top to bottom, so the same schematic
- * always produces the same board regardless of document array order.
+ * Part positions are footprint origins, packed on a deterministic grid: parts
+ * are sorted by reference designator and laid out left to right, top to bottom,
+ * so the same schematic always produces the same board regardless of document
+ * array order. A package can be overridden per reference designator or per
+ * symbol, which is the escape hatch when the default package is not the one on
+ * the real board.
  *
  * @module protean/engine/pcb/import
  */
@@ -27,8 +30,13 @@ import {
   type PcbBoard,
   type PcbDesign,
   type PcbFootprint,
-  type PcbPad,
 } from './document.ts'
+import {
+  footprintFor,
+  getPackage,
+  packageForSymbol,
+  type PackageDef,
+} from './library.ts'
 
 export interface PcbFromDesignOptions {
   /** Board size override; each explicit dimension wins over the automatic one. */
@@ -37,10 +45,11 @@ export interface PcbFromDesignOptions {
   columns?: number
   /** Footprint centre spacing on the placement grid, in ticks. Default `200`. */
   pitch?: number
-  /** Pad spacing inside one footprint, in ticks. Default `60`. */
-  padPitch?: number
-  /** Side length of the square pads, in ticks. Default `30`. */
-  padSize?: number
+  /**
+   * Footprint overrides: a package name keyed by reference designator first,
+   * then by symbol name. Unmatched parts use {@link packageForSymbol}.
+   */
+  packages?: Record<string, string>
 }
 
 export interface PcbFromDesignResult {
@@ -55,16 +64,13 @@ export interface PcbFromDesignResult {
 const DEFAULT_COLUMNS = 4
 /** Default footprint centre spacing, in ticks. */
 const DEFAULT_PITCH = 200
-/** Default pad spacing inside a footprint, in ticks. */
-const DEFAULT_PAD_PITCH = 60
-/** Default square pad side, in ticks. */
-const DEFAULT_PAD_SIZE = 30
 /** Automatic board sizes are rounded up to this tick grid. */
 const BOARD_GRID = 10
 
 interface FootprintPlan {
   part: DesignPart
-  pads: PcbPad[]
+  packageName: string
+  padIds: string[]
   halfWidth: number
   halfHeight: number
 }
@@ -89,38 +95,11 @@ function pinKey(ref: string, pin: string): string {
   return `${ref}\u0000${pin}`
 }
 
-/**
- * Pad offsets for `count` pins, in footprint coordinates.
- *
- * Two pins or fewer sit side by side like a through-hole resistor. More pins
- * use a two-column DIP arrangement: the first half of the symbol's pins form
- * the left column, the rest the right one, each column centred vertically.
- */
-function padOffsets(count: number, padPitch: number): Point[] {
-  if (count <= 1) return [{ x: 0, y: 0 }]
-  if (count === 2) {
-    const half = padPitch / 2
-    return [
-      { x: -half, y: 0 },
-      { x: half, y: 0 },
-    ]
-  }
-  const leftCount = Math.ceil(count / 2)
-  const rightCount = count - leftCount
-  const offsets: Point[] = []
-  for (let index = 0; index < leftCount; index += 1) {
-    offsets.push({ x: -padPitch, y: (index - (leftCount - 1) / 2) * padPitch })
-  }
-  for (let index = 0; index < rightCount; index += 1) {
-    offsets.push({ x: padPitch, y: (index - (rightCount - 1) / 2) * padPitch })
-  }
-  return offsets
-}
-
-function footprintExtent(pads: PcbPad[]): { halfWidth: number; halfHeight: number } {
+/** Half extent of the copper of a package, in ticks. */
+function packageExtent(packageDef: PackageDef): { halfWidth: number; halfHeight: number } {
   let halfWidth = 0
   let halfHeight = 0
-  for (const pad of pads) {
+  for (const pad of packageDef.pads) {
     halfWidth = Math.max(halfWidth, Math.abs(pad.at.x) + pad.size.w / 2)
     halfHeight = Math.max(halfHeight, Math.abs(pad.at.y) + pad.size.h / 2)
   }
@@ -139,10 +118,10 @@ function boardDimension(explicit: number | undefined, needed: number, fallback: 
  * Build a PCB document from a schematic design.
  *
  * The result is deterministic: parts are ordered by reference designator, pad
- * order follows the symbol pin order and nothing reads the clock.
+ * order follows the symbol pin order and the package table is fixed.
  *
  * @param design the schematic to import
- * @param options placement and pad geometry overrides
+ * @param options placement and package overrides
  */
 export function pcbFromDesign(
   design: Design,
@@ -150,8 +129,7 @@ export function pcbFromDesign(
 ): PcbFromDesignResult {
   const columns = positiveInteger(options.columns, DEFAULT_COLUMNS)
   const pitch = positiveTick(options.pitch, DEFAULT_PITCH)
-  const padPitch = positiveTick(options.padPitch, DEFAULT_PAD_PITCH)
-  const padSize = positiveTick(options.padSize, DEFAULT_PAD_SIZE)
+  const packages = options.packages ?? {}
 
   const netlist = deriveNetlist(design)
   const netOfPin = new Map<string, string | null>()
@@ -159,31 +137,25 @@ export function pcbFromDesign(
 
   const parts = [...design.parts].sort((a, b) => compareNatural(a.ref, b.ref))
   const skipped: string[] = []
-  const unconnected: string[] = []
   const plans: FootprintPlan[] = []
 
   for (const part of parts) {
     const symbol = getSymbol(part.symbol)
-    if (symbol.power !== undefined || symbol.excludeFromBom === true) {
+    const override = packages[part.ref] ?? packages[part.symbol]
+    const packageName = override ?? packageForSymbol(part.symbol)
+    if (packageName === null) {
       skipped.push(part.ref)
       continue
     }
-    const offsets = padOffsets(symbol.pins.length, padPitch)
-    const pads: PcbPad[] = symbol.pins.map((pin, index) => {
-      const net = netOfPin.get(pinKey(part.ref, pin.id)) ?? null
-      if (net === null) unconnected.push(`${part.ref}.${pin.id}`)
-      const offset = offsets[index] ?? { x: 0, y: 0 }
-      return {
-        id: pin.id,
-        at: { x: roundTick(offset.x), y: roundTick(offset.y) },
-        size: { w: padSize, h: padSize },
-        layer: 'top' as const,
-        shape: 'rect' as const,
-        ...(net === null ? {} : { net }),
-      }
+    const packageDef = getPackage(packageName)
+    const extent = packageExtent(packageDef)
+    plans.push({
+      part,
+      packageName,
+      padIds: symbol.pins.map((pin) => pin.id),
+      halfWidth: extent.halfWidth,
+      halfHeight: extent.halfHeight,
     })
-    const extent = footprintExtent(pads)
-    plans.push({ part, pads, halfWidth: extent.halfWidth, halfHeight: extent.halfHeight })
   }
 
   // Every footprint is placed inside the same global extent so no origin math
@@ -205,13 +177,21 @@ export function pcbFromDesign(
     height: boardDimension(options.board?.height, neededHeight, DEFAULT_PCB_BOARD.height),
   }
   const pcb = createPcb({ board })
+  const unconnected: string[] = []
   plans.forEach((plan, index) => {
     const column = index % columns
     const row = Math.floor(index / columns)
-    const footprint: PcbFootprint = {
-      ref: plan.part.ref,
-      at: { x: roundTick(firstX + column * pitch), y: roundTick(firstY + row * pitch) },
-      pads: plan.pads,
+    const footprint: PcbFootprint = footprintFor(plan.packageName, plan.part.ref, {
+      x: roundTick(firstX + column * pitch),
+      y: roundTick(firstY + row * pitch),
+    }, plan.padIds)
+    for (const pad of footprint.pads) {
+      const net = netOfPin.get(pinKey(plan.part.ref, pad.id)) ?? null
+      if (net === null) {
+        unconnected.push(`${plan.part.ref}.${pad.id}`)
+      } else {
+        pad.net = net
+      }
     }
     pcb.footprints.push(footprint)
   })

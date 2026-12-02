@@ -36,7 +36,7 @@ import { DEFAULT_PCB_RULES } from './drc.ts'
 export interface PcbRouteOptions {
   /** Copper layer the new track is placed on. Default `'top'`. */
   layer?: PcbLayer
-  /** Track width, in ticks. Default `10`. */
+  /** Track width, in ticks. Default `2`. */
   width?: number
   /** Edge to edge clearance from other nets' copper, in ticks. */
   clearance?: number
@@ -54,8 +54,8 @@ export interface PcbRouteResult {
   reason?: 'same-position' | 'unreachable' | 'unknown-pad'
 }
 
-/** Default routed track width, in ticks. */
-const DEFAULT_TRACK_WIDTH = 10
+/** Default routed track width, in ticks: 20 mil, matching the rule check. */
+const DEFAULT_TRACK_WIDTH = 2
 /** Default router lattice pitch, in ticks. */
 const DEFAULT_ROUTER_GRID = 10
 

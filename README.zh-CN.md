@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.5.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.6.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -26,13 +26,13 @@ Protean 给 DeepSeek Harness（DSH）里的 agent 一个能读、能改、能校
 | 检查 | 未连接引脚、输出冲突、标签与电源名冲突、单引脚网络与空网络、器件越界 |
 | 复核 | 去耦电容、LED 限流、悬空输入、未使用的 IC 引脚、未命名网络、未设值的器件 |
 | 布局 | 无重叠的网格摆放、避开障碍物的正交布线 |
-| PCB | 板、封装、焊盘、走线与过孔的文档；网表导入到占位封装；按网络布线并检查间距；双层渲染 |
+| PCB | 板、封装、焊盘、走线与过孔的文档；从原理图映射的封装库（DIP、SOIC、SOT-23、0603、0805、TO-92）；按网络布线并检查间距；双层渲染 |
 | Diff | 比较两个修订：器件的新增、删除、移动与改值，以及引脚在不同网络之间迁移 |
 | 仿真 | 四值求值：网络电平、门输出、冲突、浮空输入与振荡；在 N 个周期内按拍采样成波形 |
 | 输出 | BOM（表格或 CSV）、独立 SVG 渲染、规范化 JSON 导出 |
 | 编辑 | 不可变编辑、整文档撤销重做、导入与导出 |
 
-引擎目前**还**没有真正的封装库（板子是用原理图符号引脚推导出的占位封装搭起来的），也不能从厂商 `.LIB` 导入器件库或驱动商业 EDA 套件。带时钟的仿真仍是离散的：没有传播延迟，也没有建立/保持窗口；缺少逻辑模型的器件会被报告出来，而不是猜测。这些是下一步，不是已经做到的。
+封装库是一组固定的标准封装，不是厂商库；通孔器件目前按顶层焊盘建模，因为文档里还没有钻孔表。引擎不导入厂商 `.LIB` 的器件库，也不驱动商业 EDA 套件。带时钟的仿真仍是离散的：没有传播延迟，也没有建立/保持窗口；缺少逻辑模型的器件会被报告出来，而不是猜测。这些是下一步，不是已经做到的。
 
 ## 安装
 
@@ -74,7 +74,8 @@ dsh plugin --profile web add .
 | `protean_route` | 绕过符号本体为一条连接布线 |
 | `protean_bom` | 汇总 BOM，表格或 CSV |
 | `protean_render` | 渲染为独立 SVG 文档 |
-| `protean_pcb_from_design` | 根据原理图的网络构建 PCB，使用占位封装 |
+| `protean_package_list` | 列出 PCB 封装库中的封装 |
+| `protean_pcb_from_design` | 根据原理图的网络构建 PCB，使用封装库 |
 | `protean_pcb_status` | 报告当前会话里构建的板子 |
 | `protean_pcb_route` | 在板子上为两个焊盘之间的连接布线，避开其它网络 |
 | `protean_pcb_check` | 对当前会话的板子或给定文档跑设计规则检查 |
@@ -141,7 +142,6 @@ npm run check      # 以上全部
 ## 路线图
 
 - 器件库：把厂商 `.LIB` 读进符号模型，含引脚映射与属性。
-- 真实封装：带焊盘形状与占地范围的封装库，取代当前的占位封装。
 - PCB 创作：在现有规则检查之上做交互式封装放置、过孔与多层布线。
 - 布局辅助：连通性感知的摆放，以及同样避开其它引脚和已有导线的布线。
 - 固件：编译往返，让程序能驱动被仿真的网络。

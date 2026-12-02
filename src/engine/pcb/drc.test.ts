@@ -335,12 +335,12 @@ test('summary counts the document', () => {
 })
 
 test('default rules apply when no limits are given', () => {
+  assert.deepEqual(DEFAULT_PCB_RULES, { minClearance: 2, minDrill: 3, minWidth: 2 })
   const route = (width: number): PcbDesign =>
     pcb({
       tracks: [track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, width)],
       vias: [via({ x: 100, y: 100 }), via({ x: 400, y: 100 })],
     })
-  assert.equal(DEFAULT_PCB_RULES.minWidth, 4)
   assert.equal(
     findings(checkPcb(route(DEFAULT_PCB_RULES.minWidth - 1)), 'track-width-too-small').length,
     1,
@@ -349,6 +349,24 @@ test('default rules apply when no limits are given', () => {
     findings(checkPcb(route(DEFAULT_PCB_RULES.minWidth)), 'track-width-too-small').length,
     0,
   )
+
+  // Two 2-tick tracks: a 4-tick centreline distance leaves exactly the 2-tick
+  // default copper clearance.
+  const parallel = (y: number): PcbDesign =>
+    pcb({
+      tracks: [
+        track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 2),
+        track('T2', { x: 100, y }, { x: 400, y }, 2),
+      ],
+      vias: [
+        via({ x: 100, y: 100 }),
+        via({ x: 400, y: 100 }),
+        via({ x: 100, y }),
+        via({ x: 400, y }),
+      ],
+    })
+  assert.equal(findings(checkPcb(parallel(104)), 'track-clearance').length, 0)
+  assert.equal(findings(checkPcb(parallel(103)), 'track-clearance').length, 1)
 })
 
 test('every reported rule is documented in the catalogue', () => {

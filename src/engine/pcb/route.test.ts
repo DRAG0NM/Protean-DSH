@@ -66,7 +66,7 @@ test('a straight run produces one track carrying the net', () => {
   const track = result.tracks[0]
   assert.equal(track.id, 't1')
   assert.equal(track.layer, 'top')
-  assert.equal(track.width, 10)
+  assert.equal(track.width, 2)
   assert.equal(track.net, 'OUT')
   assert.deepEqual(track.a, { x: 100, y: 100 })
   assert.deepEqual(track.b, { x: 400, y: 100 })

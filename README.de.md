@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.5.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.6.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -26,13 +26,13 @@ Die Engine hängt weder vom Harness noch von einem Editor ab. Das DSH-Plugin ist
 | Prüfungen | Nicht angeschlossene Pins, Ausgangskonflikte, widersprüchliche Labels und Versorgungsnamen, Netze mit nur einem Pin und schwebende Netze, Pins außerhalb des Blatts |
 | Review | Abblockkondensatoren, LED-Strombegrenzung, schwebende Eingänge, ungenutzte IC-Pins, unbeschriftete Netze, Bauteile ohne Wert |
 | Layout | Rasterplatzierung ohne Überlappungen, hindernisvermeidendes orthogonales Routing |
-| PCB | Dokument aus Platine, Footprint, Pad, Leiterbahn und Via; Netzlisten-Import in Platzhalter-Footprints; netzbewusstes Routing und Abstandsprüfung; zweilagiges Rendering |
+| PCB | Dokument aus Platine, Footprint, Pad, Leiterbahn und Via; eine aus dem Schaltplan zugeordnete Package-Bibliothek (DIP, SOIC, SOT-23, 0603, 0805, TO-92); netzbewusstes Routing und Abstandsprüfung; zweilagiges Rendering |
 | Diff | Vergleicht zwei Revisionen: hinzugefügte, entfernte, verschobene oder im Wert geänderte Bauteile sowie Pins, die zwischen Netzen wechseln |
 | Simulation | Vierwertige Auswertung: Net-Pegel, Gatterausgänge, Konflikte, schwebende Eingänge und Oszillation; getaktete Abtastung in eine Wellenform über N Zyklen |
 | Ausgabe | Stückliste als Tabelle oder CSV, eigenständiges SVG-Rendering, kanonischer JSON-Export |
 | Bearbeitung | Unveränderliche Bearbeitung, Rückgängig/Wiederholen über ganze Dokumente, Import und Export |
 
-Die Engine hat noch keine echte Footprint-Bibliothek (eine Platine wird aus den Symbol-Pins des Schaltplans aufgebaut), importiert keine Bauteilbibliothek aus einer `.LIB` eines Herstellers und steuert auch keine kommerzielle EDA-Suite an. Die getaktete Simulation ist diskret: Es gibt keine Laufzeiten und keine Setup-/Hold-Fenster, und ein Bauteil ohne Logikmodell wird gemeldet statt geraten. Das sind die nächsten Schritte, nicht der aktuelle Funktionsumfang.
+Die Package-Bibliothek ist ein fester Satz Standardgehäuse, keine Herstellerbibliothek; ein THT-Bauteil wird als Pad auf der obersten Lage modelliert, weil das Dokument noch keine Bohrtabelle hat. Die Engine importiert keine Bauteilbibliothek aus einer `.LIB` eines Herstellers und steuert keine kommerzielle EDA-Suite an. Die getaktete Simulation ist diskret: Es gibt keine Laufzeiten und keine Setup-/Hold-Fenster, und ein Bauteil ohne Logikmodell wird gemeldet statt geraten. Das sind die nächsten Schritte, nicht der aktuelle Funktionsumfang.
 
 ## Installation
 
@@ -74,7 +74,8 @@ Das Paket deklariert `dsh.bundle.patch`, daher behandelt `dsh plugin add` es als
 | `protean_route` | Routet eine Verbindung um Symbolkörper herum |
 | `protean_bom` | Fasst die Bauteile zu einer Stückliste zusammen, als Tabelle oder CSV |
 | `protean_render` | Rendert das Blatt als eigenständiges SVG-Dokument |
-| `protean_pcb_from_design` | Baut aus den Netzen des Schaltplans ein PCB mit Platzhalter-Footprints auf |
+| `protean_package_list` | Listet die Footprints in der PCB-Package-Bibliothek auf |
+| `protean_pcb_from_design` | Baut aus den Netzen des Schaltplans ein PCB mit der Package-Bibliothek auf |
 | `protean_pcb_status` | Meldet die in dieser Sitzung aufgebaute Platine |
 | `protean_pcb_route` | Routet eine Pad-zu-Pad-Verbindung auf der Platine, frei von anderen Netzen |
 | `protean_pcb_check` | Führt den Design Rule Check für die Sitzungsplatine oder ein gegebenes Dokument aus |
@@ -141,7 +142,6 @@ Die Unit-Tests importieren die TypeScript-Quellen direkt: Node entfernt die Type
 ## Roadmap
 
 - Bauteilbibliotheken: eine `.LIB` eines Herstellers in das Symbolmodell einlesen, mit Pin-Mapping und Eigenschaften.
-- Echte Footprints: eine Footprint-Bibliothek mit Pad-Formen und Courtyards, die die Bootstrap-Footprints ersetzt.
 - PCB-Erstellung: interaktive Footprint-Platzierung, Vias und mehrlagiges Routing auf der aktuellen Regelprüfung.
 - Layout-Unterstützung: konnektivitätsbewusstes Platzieren und Routing, das auch andere Pins und vorhandene Leitungen meidet.
 - Firmware: ein Roundtrip durch den Compiler, damit ein Programm die simulierten Netze ansteuern kann.

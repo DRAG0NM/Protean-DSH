@@ -55,6 +55,7 @@ import {
   formatDesignDiff,
   formatClocked,
   formatSimulation,
+  listPackages,
   parsePcb,
   pcbFromDesign,
   renderPcbSvg,
@@ -175,6 +176,29 @@ function pcbLocation(issue: PcbIssue): string {
   return ''
 }
 
+/** Parse the `packages` argument: a JSON object of ref-or-symbol to package name. */
+function parsePackagesArgument(args: Record<string, unknown>): Record<string, string> | undefined {
+  const text = optionalString(args, 'packages')
+  if (text === undefined) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error('the packages argument must be JSON text such as {"R1": "0805"}')
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('the packages argument must be a JSON object mapping a reference or symbol to a package name')
+  }
+  const packages: Record<string, string> = {}
+  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (typeof value !== 'string' || value.length === 0) {
+      throw new Error(`the package for ${key} must be a non-empty string`)
+    }
+    packages[key] = value
+  }
+  return packages
+}
+
 /** Parse the `states` argument shared by the simulation tools. */
 function parseStatesArgument(args: Record<string, unknown>): Record<string, '0' | '1'> | undefined {
   const text = optionalString(args, 'states')
@@ -212,6 +236,18 @@ export function createToolSpecs(): ToolSpec[] {
           (entry) => `${entry.name.padEnd(9)} ${entry.title.padEnd(24)} ${entry.pins} pin(s)`,
         )
         return ['Library symbols:', ...rows].join('\n')
+      },
+    },
+    {
+      name: 'protean_package_list',
+      description:
+        'List the footprints in the PCB package library with their pad counts, so a board can be built with a specific package for a part.',
+      parameters: {},
+      run() {
+        const rows = listPackages().map(
+          (entry) => `${entry.name.padEnd(8)} ${entry.title.padEnd(26)} ${entry.pads} pad(s)`,
+        )
+        return ['Package library:', ...rows].join('\n')
       },
     },
     {
@@ -645,9 +681,9 @@ export function createToolSpecs(): ToolSpec[] {
         'Validate a PCB document and run its design rule check: copper clearance, shorts on one layer, track width, via drill, tracks that leave the board, and dangling track ends. The document is passed as JSON text.',
       parameters: {
         pcb: { type: 'string', description: 'The PCB document as JSON text; omit to check the PCB built in this session.' },
-        minClearance: { type: 'number', description: 'Minimum copper edge to edge clearance in ticks. Default 5.' },
-        minDrill: { type: 'number', description: 'Minimum via drill diameter in ticks. Default 8.' },
-        minWidth: { type: 'number', description: 'Minimum track width in ticks. Default 4.' },
+        minClearance: { type: 'number', description: 'Minimum copper edge to edge clearance in ticks. Default 2.' },
+        minDrill: { type: 'number', description: 'Minimum via drill diameter in ticks. Default 3.' },
+        minWidth: { type: 'number', description: 'Minimum track width in ticks. Default 2.' },
       },
       run(args, context) {
         const text = optionalString(args, 'pcb')
@@ -693,11 +729,15 @@ export function createToolSpecs(): ToolSpec[] {
     {
       name: 'protean_pcb_from_design',
       description:
-        'Create a PCB from the open schematic: one placeholder footprint per part, pads named after the symbol pins and already assigned to their nets. This is a bootstrap board, not a real footprint library.',
+        'Create a PCB from the open schematic: one footprint per physical part, taken from the package library (DIP, SOIC, SOT-23, 0603, 0805, TO-92), with pads named after the symbol pins and already assigned to their nets.',
       parameters: {
         columns: { type: 'number', description: 'How many footprints per row. Default 4.' },
         pitch: { type: 'number', description: 'Distance between footprint centres, in ticks. Default 200.' },
-        padSize: { type: 'number', description: 'Square pad size in ticks. Default 30.' },
+        packages: {
+          type: 'string',
+          description:
+            'Package overrides as JSON text, keyed by reference designator or symbol name, for example {"R1": "0805", "C": "0603"}.',
+        },
         width: { type: 'number', description: 'Explicit board width in ticks.' },
         height: { type: 'number', description: 'Explicit board height in ticks.' },
       },
@@ -705,13 +745,13 @@ export function createToolSpecs(): ToolSpec[] {
         const state = requireState(context)
         const columns = optionalNumber(args, 'columns')
         const pitch = optionalNumber(args, 'pitch')
-        const padSize = optionalNumber(args, 'padSize')
+        const packages = parsePackagesArgument(args)
         const width = optionalNumber(args, 'width')
         const height = optionalNumber(args, 'height')
         const result = pcbFromDesign(state.journal.current(), {
           ...(columns === undefined ? {} : { columns }),
           ...(pitch === undefined ? {} : { pitch }),
-          ...(padSize === undefined ? {} : { padSize }),
+          ...(packages === undefined ? {} : { packages }),
           ...(width === undefined && height === undefined
             ? {}
             : {
@@ -751,7 +791,7 @@ export function createToolSpecs(): ToolSpec[] {
         toRef: { type: 'string', required: true, description: 'Reference designator of the footprint to reach.' },
         toPad: { type: 'string', required: true, description: 'Pad id on that footprint.' },
         layer: { type: 'string', enum: ['top', 'bottom'], description: 'Copper layer; top by default.' },
-        width: { type: 'number', description: 'Track width in ticks. Default 10.' },
+        width: { type: 'number', description: 'Track width in ticks. Default 2.' },
         clearance: { type: 'number', description: 'Keep-out distance from other nets, in ticks.' },
       },
       run(args, context) {

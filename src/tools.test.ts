@@ -15,7 +15,7 @@ function harness(): (name: string, args?: Record<string, unknown>) => Promise<st
 
 test('the catalogue is complete and prefixed', () => {
   const specs = createToolSpecs()
-  assert.ok(specs.length >= 31, `expected at least 31 tools, got ${specs.length}`)
+  assert.ok(specs.length >= 32, `expected at least 32 tools, got ${specs.length}`)
   for (const spec of specs) {
     assert.match(spec.name, /^protean_[a-z_]+$/)
     assert.ok(spec.description.length > 20, `${spec.name} needs a real description`)
@@ -214,6 +214,41 @@ test('a malformed pcb document is rejected with a message', async () => {
   resetSessions()
   const run = harness()
   await assert.rejects(() => run('protean_pcb_check', { pcb: '{"version":1}' }), /invalid|must|expected/i)
+})
+
+test('the package library is listed', async () => {
+  resetSessions()
+  const run = harness()
+  const text = await run('protean_package_list')
+  assert.match(text, /DIP-8/)
+  assert.match(text, /0603/)
+})
+
+test('a package override changes the footprint geometry', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 100, ref: 'R1', value: '1k' })
+  await run('protean_pcb_from_design', { packages: '{"R1":"0805"}' })
+  const board = JSON.parse(await run('protean_pcb_export')) as {
+    footprints: Array<{ ref: string; pads: Array<{ at: { x: number }; size: { w: number } }> }>
+  }
+  const r1 = board.footprints.find((footprint) => footprint.ref === 'R1')
+  assert.ok(r1)
+  assert.equal(r1.pads[0]?.at.x, -4)
+  assert.equal(r1.pads[1]?.at.x, 4)
+  assert.equal(r1.pads[0]?.size.w, 4)
+})
+
+test('an unknown package names the ones that exist', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 100, ref: 'R1' })
+  await assert.rejects(
+    () => run('protean_pcb_from_design', { packages: '{"R1":"BGA-900"}' }),
+    /unknown package/,
+  )
 })
 
 test('a pcb is built from the schematic, routed and checked', async () => {

@@ -42,10 +42,16 @@ export interface PcbRules {
   minWidth: number
 }
 
+/**
+ * Real-world defaults, in ticks: 20 mil copper clearance, 30 mil drill and
+ * 20 mil track width. They are deliberately small: a 0603 or DIP land pattern
+ * has only a few ticks between its own pads, so a larger clearance would make
+ * every imported footprint violate its own board.
+ */
 export const DEFAULT_PCB_RULES: Readonly<PcbRules> = Object.freeze({
-  minClearance: 5,
-  minDrill: 8,
-  minWidth: 4,
+  minClearance: 2,
+  minDrill: 3,
+  minWidth: 2,
 })
 
 /** One finding. */

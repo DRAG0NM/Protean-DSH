@@ -26,7 +26,7 @@ const run = async (name, args = {}) => {
   return await tool.run(args, context)
 }
 
-check('the catalogue is exported', tools.length >= 31, `${tools.length} tools`)
+check('the catalogue is exported', tools.length >= 32, `${tools.length} tools`)
 
 resetSessions()
 check('a new design opens', (await run('protean_new')).includes('empty schematic'))
@@ -91,6 +91,7 @@ check('the clocked simulator steps the netlist', /clock 1:/.test(waveform), wave
 await run('protean_pcb_from_design')
 const pcbStatus = await run('protean_pcb_status')
 check('a pcb is built from the schematic', /\d+ footprint\(s\)/.test(pcbStatus), pcbStatus.split(';')[0])
+check('the package library is listed', /DIP-8/.test(await run('protean_package_list')))
 
 const pcbRouted = await run('protean_pcb_route', {
   fromRef: 'R1',

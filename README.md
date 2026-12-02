@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.5.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.6.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -26,13 +26,13 @@ The engine has no dependency on the Harness or on any editor. The DSH plugin is 
 | Checks | Unconnected pins, output conflicts, conflicting labels and power names, single-pin and floating nets, pins off the sheet |
 | Review | Decoupling capacitors, LED current limiting, floating inputs, unused IC pins, unlabelled nets, parts without a value |
 | Layout | Grid placement without overlaps, obstacle-avoiding orthogonal routing |
-| PCB | Board, footprint, pad, track and via document; netlist import into placeholder footprints; net-aware routing and clearance checking; two-layer rendering |
+| PCB | Board, footprint, pad, track and via document; a package library (DIP, SOIC, SOT-23, 0603, 0805, TO-92) mapped from the schematic; net-aware routing and clearance checking; two-layer rendering |
 | Diff | Compare two revisions: parts added, removed, moved or revalued, and pins moving between nets |
 | Simulation | Four-valued evaluation: net levels, gate outputs, contention, floating inputs and oscillation; clocked sampling into a waveform over N cycles |
 | Output | Bill of materials as a table or CSV, standalone SVG rendering, canonical JSON export |
 | Editing | Immutable edits, undo and redo over whole documents, import and export |
 
-The engine does not yet carry a real footprint library — a board is bootstrapped from the schematic's symbol pins — import a device library from a vendor `.LIB`, or drive a commercial EDA suite. The clocked simulation is discrete: there are no propagation delays or setup and hold windows, and a part without a logic model is reported rather than guessed at. Those are the next steps, not claims.
+The package library is a fixed set of standard packages, not a vendor library, and a through-hole part is modelled as top-layer pads because the document has no drill table yet. The engine does not import a device library from a vendor `.LIB` or drive a commercial EDA suite. The clocked simulation is discrete: there are no propagation delays or setup and hold windows, and a part without a logic model is reported rather than guessed at. Those are the next steps, not claims.
 
 ## Install
 
@@ -74,7 +74,8 @@ The package declares `dsh.bundle.patch`, so `dsh plugin add` treats it as a bund
 | `protean_route` | Route a connection around symbol bodies |
 | `protean_bom` | Group the parts into a bill of materials, as a table or CSV |
 | `protean_render` | Render the sheet as a standalone SVG document |
-| `protean_pcb_from_design` | Build a PCB from the schematic's nets, with placeholder footprints |
+| `protean_package_list` | List the footprints in the PCB package library |
+| `protean_pcb_from_design` | Build a PCB from the schematic's nets, using the package library |
 | `protean_pcb_status` | Report the board built in this session |
 | `protean_pcb_route` | Route a pad-to-pad connection on the board, clear of other nets |
 | `protean_pcb_check` | Run the design rule check on the session board or a given document |
@@ -141,7 +142,6 @@ The unit tests import the TypeScript sources directly: Node strips the types, so
 ## Roadmap
 
 - Device libraries: read a vendor `.LIB` into the symbol model, with pin mapping and properties.
-- Real footprints: a footprint library with pad shapes and courtyards, replacing the bootstrap footprints.
 - PCB authoring: interactive footprint placement, vias and multi-layer routing on top of the current rule check.
 - Layout assistance: connectivity-aware placement, and routing that also avoids other pins and existing wires.
 - Firmware: a compiler round trip, so a program can drive the simulated nets.

@@ -325,6 +325,37 @@ agent: one row per cycle, one character per net, and the same values also
 available as structured data. A picture is for a human reviewing a design, not
 for a program deciding whether the counter counts.
 
+## Footprints are data, and the units have consequences
+
+A package in `engine/pcb/library.ts` is a name, a title and a list of pad
+geometries. It carries no nets, no part number and no notion of which symbol
+will use it: the importer assigns the symbol's pin ids to the pads by position,
+in order, and refuses when the counts disagree. Refusing matters — silently
+dropping the fourth pad of a four-pin part, or inventing a fifth, produces a
+board that looks plausible and is wrong.
+
+The unit is a tick of 0.01 inch, so 100 mil is 10 ticks and 50 mil is 5. That
+makes most land patterns land on integers, with one honest exception: a 50 mil
+pitch starting at the origin puts the outer pads at ±7.5 ticks for a four-pin
+side. `SOIC-8` therefore starts at -8 and runs -8, -3, 2, 7. The footprint is
+half a tick off-centre from its origin instead of having fractional coordinates
+smuggled into the document. Integer coordinates are the invariant everything
+else is built on; a cosmetic half-tick is the cheaper compromise.
+
+Introducing real land patterns forced the design rule defaults to change, from
+5/8/4 ticks to 2/3/2 — 20 mil clearance, 30 mil drill, 20 mil track. This was not
+tidying. With the old defaults, a 0603 footprint's own two pads sit 3 ticks
+apart, so *every* board built from real parts would report a clearance error on
+the footprint itself. The defaults were fine for the placeholder geometry they
+were chosen for and wrong for anything real. Rules that fire on correct input
+train people to ignore the rule checker.
+
+What the library deliberately does not claim: these are standard packages, not a
+vendor library, and a through-hole part is currently modelled as top-layer pads
+with no drill table, because the document has no drill per pad. That is a real
+limitation, and it is written down rather than papered over with a plausible
+drill size that the rule check could not verify anyway.
+
 ## Testing
 
 `src/**/*.test.ts` runs against the TypeScript sources; Node strips the types,

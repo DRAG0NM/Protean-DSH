@@ -10,5 +10,6 @@
 export * from './document.ts'
 export * from './drc.ts'
 export * from './import.ts'
+export * from './library.ts'
 export * from './render.ts'
 export * from './route.ts'
