@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.4.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.5.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -28,11 +28,11 @@ Protean 給 DeepSeek Harness（DSH）裡的 agent 一個能讀、能改、能檢
 | 佈局 | 無重疊的網格擺放、避開障礙物的正交佈線 |
 | PCB | 板、封裝、焊盤、走線與過孔的文件；網表匯入到佔位封裝；依網路佈線並檢查間距；雙層渲染 |
 | Diff | 比較兩個修訂：元件的新增、刪除、移動與改值，以及引腳在不同網路之間遷移 |
-| 模擬 | 四值組合邏輯求值：網路電平、閘輸出、衝突、浮空輸入與振盪 |
+| 模擬 | 四值求值：網路電平、閘輸出、衝突、浮空輸入與振盪；在 N 個週期內按拍取樣成波形 |
 | 輸出 | BOM（表格或 CSV）、獨立 SVG 渲染、正規化 JSON 匯出 |
 | 編輯 | 不可變編輯、整份文件復原與重做、匯入與匯出 |
 
-引擎目前**還**沒有真正的封裝庫（板子是用原理圖符號引腳推導出的佔位封裝搭起來的），也不能從廠商 `.LIB` 匯入元件庫或驅動商業 EDA 套件。模擬只涵蓋組合邏輯：沒有時序模型；缺少邏輯模型的元件會被回報出來，而不是用猜的。這些是下一步，不是已經做到的功能。
+引擎目前**還**沒有真正的封裝庫（板子是用原理圖符號引腳推導出的佔位封裝搭起來的），也不能從廠商 `.LIB` 匯入元件庫或驅動商業 EDA 套件。帶時鐘的模擬仍是離散的：沒有傳播延遲，也沒有建立/保持時間窗口；缺少邏輯模型的元件會被回報出來，而不是用猜的。這些是下一步，不是已經做到的功能。
 
 ## 安裝
 
@@ -67,6 +67,7 @@ dsh plugin --profile web add .
 | `protean_netlist` | 推導網表並列出每個網路上的引腳 |
 | `protean_check` | 執行電氣規則檢查 |
 | `protean_simulate` | 對邏輯網路求值，回報每個網路的電平與衝突 |
+| `protean_simulate_clocked` | 依時鐘週期逐拍推進電路，並記錄波形 |
 | `protean_review` | 像工程師一樣複核設計：去耦、LED 限流、浮空輸入 |
 | `protean_digest` | 把原理圖彙整成機器可讀的 JSON |
 | `protean_autoplace` | 在網格上擺放元件，元件本體互不重疊 |
@@ -143,7 +144,7 @@ npm run check      # all of the above
 - 真實封裝：帶焊盤形狀與佔地範圍的封裝庫，取代目前的佔位封裝。
 - PCB 創作：在現有規則檢查之上做互動式封裝放置、過孔與多層佈線。
 - 佈局輔助：具連通性感知的擺放，以及同時避開其他引腳與既有導線的佈線。
-- 時序：在四值模型之上做帶時鐘的模擬，外加網路取樣與編譯往返。
+- 韌體：編譯往返，讓程式能驅動被模擬的網路。
 - 與 Proteus（Labcenter）套件的原生橋，讓這裡畫的圖能在那裡開啟、模擬、投產。
 
 ## 授權條款

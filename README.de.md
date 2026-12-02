@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.4.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.5.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -28,11 +28,11 @@ Die Engine hängt weder vom Harness noch von einem Editor ab. Das DSH-Plugin ist
 | Layout | Rasterplatzierung ohne Überlappungen, hindernisvermeidendes orthogonales Routing |
 | PCB | Dokument aus Platine, Footprint, Pad, Leiterbahn und Via; Netzlisten-Import in Platzhalter-Footprints; netzbewusstes Routing und Abstandsprüfung; zweilagiges Rendering |
 | Diff | Vergleicht zwei Revisionen: hinzugefügte, entfernte, verschobene oder im Wert geänderte Bauteile sowie Pins, die zwischen Netzen wechseln |
-| Simulation | Vierwertige kombinatorische Auswertung: Net-Pegel, Gatterausgänge, Konflikte, schwebende Eingänge und Oszillation |
+| Simulation | Vierwertige Auswertung: Net-Pegel, Gatterausgänge, Konflikte, schwebende Eingänge und Oszillation; getaktete Abtastung in eine Wellenform über N Zyklen |
 | Ausgabe | Stückliste als Tabelle oder CSV, eigenständiges SVG-Rendering, kanonischer JSON-Export |
 | Bearbeitung | Unveränderliche Bearbeitung, Rückgängig/Wiederholen über ganze Dokumente, Import und Export |
 
-Die Engine hat noch keine echte Footprint-Bibliothek (eine Platine wird aus den Symbol-Pins des Schaltplans aufgebaut), importiert keine Bauteilbibliothek aus einer `.LIB` eines Herstellers und steuert auch keine kommerzielle EDA-Suite an. Die Simulation ist rein kombinatorisch: Es gibt kein Timing-Modell, und ein Bauteil ohne Logikmodell wird gemeldet statt geraten. Das sind die nächsten Schritte, nicht der aktuelle Funktionsumfang.
+Die Engine hat noch keine echte Footprint-Bibliothek (eine Platine wird aus den Symbol-Pins des Schaltplans aufgebaut), importiert keine Bauteilbibliothek aus einer `.LIB` eines Herstellers und steuert auch keine kommerzielle EDA-Suite an. Die getaktete Simulation ist diskret: Es gibt keine Laufzeiten und keine Setup-/Hold-Fenster, und ein Bauteil ohne Logikmodell wird gemeldet statt geraten. Das sind die nächsten Schritte, nicht der aktuelle Funktionsumfang.
 
 ## Installation
 
@@ -67,6 +67,7 @@ Das Paket deklariert `dsh.bundle.patch`, daher behandelt `dsh plugin add` es als
 | `protean_netlist` | Leitet die Netze ab und listet die Pins an jedem Netz auf |
 | `protean_check` | Führt die Prüfung der elektrischen Regeln aus |
 | `protean_simulate` | Wertet das Logiknetz aus und meldet für jedes Netz Pegel und Konflikte |
+| `protean_simulate_clocked` | Treibt die Schaltung Taktzyklus für Taktzyklus voran und zeichnet eine Wellenform auf |
 | `protean_review` | Prüft das Design wie ein Ingenieur: Abblockung, LED-Strom, schwebende Eingänge |
 | `protean_digest` | Fasst den Schaltplan als maschinenlesbares JSON zusammen |
 | `protean_autoplace` | Platziert die Bauteile auf einem Raster, ohne dass sich Körper überlappen |
@@ -143,7 +144,7 @@ Die Unit-Tests importieren die TypeScript-Quellen direkt: Node entfernt die Type
 - Echte Footprints: eine Footprint-Bibliothek mit Pad-Formen und Courtyards, die die Bootstrap-Footprints ersetzt.
 - PCB-Erstellung: interaktive Footprint-Platzierung, Vias und mehrlagiges Routing auf der aktuellen Regelprüfung.
 - Layout-Unterstützung: konnektivitätsbewusstes Platzieren und Routing, das auch andere Pins und vorhandene Leitungen meidet.
-- Timing: eine getaktete Simulation auf dem vierwertigen Modell, plus Netzabtastung und ein Roundtrip durch den Compiler.
+- Firmware: ein Roundtrip durch den Compiler, damit ein Programm die simulierten Netze ansteuern kann.
 - Eine native Brücke zur Proteus-Suite (Labcenter), damit ein hier gezeichnetes Blatt dort geöffnet, simuliert und gefertigt werden kann.
 
 ## Lizenz

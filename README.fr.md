@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.4.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.5.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -28,11 +28,11 @@ Le moteur ne dépend ni du Harness ni d'un éditeur. Le plugin DSH est une porte
 | Mise en page | Placement sur grille sans chevauchements, routage orthogonal évitant les obstacles |
 | PCB | Document de carte, d'empreintes, de pastilles, de pistes et de vias ; import de la netlist dans des empreintes provisoires ; routage tenant compte des nets et vérification des dégagements ; rendu sur deux couches |
 | Diff | Compare deux révisions : composants ajoutés, supprimés, déplacés ou dont la valeur a changé, et broches passant d'un net à l'autre |
-| Simulation | Évaluation combinatoire à quatre valeurs : niveaux des nets, sorties de portes, contention, entrées flottantes et oscillation |
+| Simulation | Évaluation à quatre valeurs : niveaux des nets, sorties de portes, contention, entrées flottantes et oscillation ; échantillonnage cadencé sur N cycles pour produire une forme d'onde |
 | Sortie | Nomenclature (BOM) sous forme de tableau ou de CSV, rendu SVG autonome, export JSON canonique |
 | Édition | Modifications immuables, annuler/rétablir sur des documents entiers, import et export |
 
-Le moteur ne dispose pas encore d'une vraie bibliothèque d'empreintes (une carte est amorcée à partir des broches des symboles du schéma), n'importe pas de bibliothèque de composants depuis un fichier `.LIB` de fabricant et ne pilote pas de suite EDA commerciale. La simulation est purement combinatoire : il n'y a pas de modèle temporel, et un composant sans modèle logique est signalé plutôt que deviné. Ce sont les prochaines étapes, pas des fonctionnalités acquises.
+Le moteur ne dispose pas encore d'une vraie bibliothèque d'empreintes (une carte est amorcée à partir des broches des symboles du schéma), n'importe pas de bibliothèque de composants depuis un fichier `.LIB` de fabricant et ne pilote pas de suite EDA commerciale. La simulation cadencée est discrète : il n'y a ni délais de propagation ni fenêtres de setup et hold, et un composant sans modèle logique est signalé plutôt que deviné. Ce sont les prochaines étapes, pas des fonctionnalités acquises.
 
 ## Installation
 
@@ -67,6 +67,7 @@ Le paquet déclare `dsh.bundle.patch`, donc `dsh plugin add` le traite comme un 
 | `protean_netlist` | Dérive les nets et liste les broches de chacun |
 | `protean_check` | Lance la vérification des règles électriques |
 | `protean_simulate` | Évalue le réseau logique et signale le niveau et la contention de chaque net |
+| `protean_simulate_clocked` | Fait progresser le circuit au fil des cycles d'horloge et enregistre une forme d'onde |
 | `protean_review` | Revoit la conception comme un ingénieur : découplage, courant des LED, entrées flottantes |
 | `protean_digest` | Résume le schéma en JSON exploitable par une machine |
 | `protean_autoplace` | Dispose les composants sur une grille sans chevauchement des corps |
@@ -143,7 +144,7 @@ Les tests unitaires importent directement les sources TypeScript : Node retire l
 - Empreintes réelles : une bibliothèque d'empreintes avec formes de pastilles et courtyards, remplaçant les empreintes provisoires.
 - Création de PCB : placement interactif des empreintes, vias et routage multicouche par-dessus la vérification des règles actuelle.
 - Aide à la mise en page : placement tenant compte de la connectivité, et routage qui évite aussi les autres broches et les fils existants.
-- Timing : une simulation cadencée par horloge par-dessus le modèle à quatre valeurs, plus l'échantillonnage des nets et un aller-retour avec un compilateur.
+- Firmware : un aller-retour avec le compilateur, pour qu'un programme puisse piloter les nets simulés.
 - Un pont natif vers la suite Proteus (Labcenter), pour qu'une feuille dessinée ici puisse être ouverte, simulée et fabriquée là-bas.
 
 ## Licence

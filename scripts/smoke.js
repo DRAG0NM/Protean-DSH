@@ -26,7 +26,7 @@ const run = async (name, args = {}) => {
   return await tool.run(args, context)
 }
 
-check('the catalogue is exported', tools.length >= 29, `${tools.length} tools`)
+check('the catalogue is exported', tools.length >= 31, `${tools.length} tools`)
 
 resetSessions()
 check('a new design opens', (await run('protean_new')).includes('empty schematic'))
@@ -84,6 +84,9 @@ check('the design diff separates document changes', diff.includes('R1'), diff.sp
 
 const simulated = await run('protean_simulate')
 check('the simulator evaluates the power nets', /VCC = 1/.test(simulated), simulated.split('\n')[0])
+
+const waveform = await run('protean_simulate_clocked', { cycles: 2 })
+check('the clocked simulator steps the netlist', /clock 1:/.test(waveform), waveform.split('\n')[0])
 
 await run('protean_pcb_from_design')
 const pcbStatus = await run('protean_pcb_status')

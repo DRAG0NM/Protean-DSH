@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.4.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.5.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -28,11 +28,11 @@ The engine has no dependency on the Harness or on any editor. The DSH plugin is 
 | Layout | Grid placement without overlaps, obstacle-avoiding orthogonal routing |
 | PCB | Board, footprint, pad, track and via document; netlist import into placeholder footprints; net-aware routing and clearance checking; two-layer rendering |
 | Diff | Compare two revisions: parts added, removed, moved or revalued, and pins moving between nets |
-| Simulation | Four-valued combinational evaluation: net levels, gate outputs, contention, floating inputs and oscillation |
+| Simulation | Four-valued evaluation: net levels, gate outputs, contention, floating inputs and oscillation; clocked sampling into a waveform over N cycles |
 | Output | Bill of materials as a table or CSV, standalone SVG rendering, canonical JSON export |
 | Editing | Immutable edits, undo and redo over whole documents, import and export |
 
-The engine does not yet carry a real footprint library — a board is bootstrapped from the schematic's symbol pins — import a device library from a vendor `.LIB`, or drive a commercial EDA suite. Simulation is combinational only: there is no timing model, and a part without a logic model is reported rather than guessed at. Those are the next steps, not claims.
+The engine does not yet carry a real footprint library — a board is bootstrapped from the schematic's symbol pins — import a device library from a vendor `.LIB`, or drive a commercial EDA suite. The clocked simulation is discrete: there are no propagation delays or setup and hold windows, and a part without a logic model is reported rather than guessed at. Those are the next steps, not claims.
 
 ## Install
 
@@ -67,6 +67,7 @@ The package declares `dsh.bundle.patch`, so `dsh plugin add` treats it as a bund
 | `protean_netlist` | Derive the nets and list the pins on each |
 | `protean_check` | Run the electrical rules check |
 | `protean_simulate` | Evaluate the logic network and report every net's level and contention |
+| `protean_simulate_clocked` | Step the circuit through clock cycles and record a waveform |
 | `protean_review` | Review the design like an engineer: decoupling, LED current, floating inputs |
 | `protean_digest` | Summarise the schematic as machine-readable JSON |
 | `protean_autoplace` | Lay the parts out on a grid without overlapping bodies |
@@ -143,7 +144,7 @@ The unit tests import the TypeScript sources directly: Node strips the types, so
 - Real footprints: a footprint library with pad shapes and courtyards, replacing the bootstrap footprints.
 - PCB authoring: interactive footprint placement, vias and multi-layer routing on top of the current rule check.
 - Layout assistance: connectivity-aware placement, and routing that also avoids other pins and existing wires.
-- Timing: a clocked simulation on top of the four-valued model, plus net sampling and a compiler round trip.
+- Firmware: a compiler round trip, so a program can drive the simulated nets.
 - A native bridge to the Proteus (Labcenter) suite, so a sheet authored here can be opened, simulated and manufactured there.
 
 ## License

@@ -15,7 +15,7 @@ function harness(): (name: string, args?: Record<string, unknown>) => Promise<st
 
 test('the catalogue is complete and prefixed', () => {
   const specs = createToolSpecs()
-  assert.ok(specs.length >= 30, `expected at least 30 tools, got ${specs.length}`)
+  assert.ok(specs.length >= 31, `expected at least 31 tools, got ${specs.length}`)
   for (const spec of specs) {
     assert.match(spec.name, /^protean_[a-z_]+$/)
     assert.ok(spec.description.length > 20, `${spec.name} needs a real description`)
@@ -315,4 +315,28 @@ test('a malformed states argument is rejected', async () => {
   const run = harness()
   await run('protean_new')
   await assert.rejects(() => run('protean_simulate', { states: 'not json' }), /JSON text/)
+})
+
+test('the clocked simulator records a divide-by-two waveform', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new', { width: 1600, height: 1600 })
+  // DIP-14 at y=800: left pins from y=500 (pin 1) to y=1100 (pin 7).
+  await run('protean_add_part', { symbol: '74HC74', x: 700, y: 800, ref: 'U1' })
+  await run('protean_add_part', { symbol: 'PWR_VCC', x: 900, y: 300 })
+  await run('protean_add_part', { symbol: 'PWR_GND', x: 500, y: 1300 })
+  await run('protean_add_part', { symbol: 'CLOCK', x: 100, y: 700, ref: 'CK1' })
+  await run('protean_add_part', { symbol: 'LOGICPROBE', x: 100, y: 900, ref: 'PR1' })
+  await run('protean_connect', { fromRef: '#PWR1', fromPin: '1', toRef: 'U1', toPin: '14' })
+  await run('protean_connect', { fromRef: '#PWR2', fromPin: '1', toRef: 'U1', toPin: '7' })
+  await run('protean_connect', { fromRef: 'CK1', fromPin: '1', toRef: 'U1', toPin: '3' })
+  await run('protean_connect', { fromRef: 'U1', fromPin: '5', toRef: 'PR1', toPin: '1' })
+  await run('protean_label', { net: 'Q', x: 100, y: 900 })
+  // QN back to D, routed around the left of the body so it touches no pin.
+  await run('protean_wire', { x1: 500, y1: 1000, x2: 300, y2: 600 })
+  await run('protean_wire', { x1: 300, y1: 600, x2: 500, y2: 600 })
+
+  const wave = await run('protean_simulate_clocked', { cycles: 4 })
+  assert.match(wave, /clock 1:.*Q=1/)
+  assert.match(wave, /clock 2:.*Q=0/)
 })

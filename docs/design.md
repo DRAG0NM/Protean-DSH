@@ -299,6 +299,32 @@ timer model needs time, which this simulator deliberately does not have. It
 produces an `unsupported-part` finding and contributes no drive, so a circuit
 that depends on it shows up as undriven rather than as a plausible wrong answer.
 
+## Time is a sequence of samples
+
+The clocked layer sits on top of the combinational one instead of replacing it.
+A cycle is two phases: settle the network with the clock low, then raise the
+clock, let every edge-triggered part latch the value its data input had at that
+moment, settle again, and record the nets. State lives across cycles; everything
+else is still the same fixed-point evaluation.
+
+This is a discrete model and it is worth being blunt about what that means. It
+answers *after N clock edges, what are the levels* — which is the question an
+agent building a counter or a divider actually asks. It does not answer *what
+happens three nanoseconds after the edge*, because there are no propagation
+delays, no setup or hold windows and no races. A gate-level timing simulator it
+is not, and a result that looks like a waveform must not be read as one.
+
+The phase order is not arbitrary. Settling with the clock low first means the
+data input already reflects the settled network when the edge arrives; updating
+state *before* the second settle means a toggle flip-flop (QN wired back to D)
+flips exactly once per edge instead of twice. Async clear and preset dominate the
+edge, as they do in the silicon.
+
+The output is a table rather than a waveform image because the reader is an
+agent: one row per cycle, one character per net, and the same values also
+available as structured data. A picture is for a human reviewing a design, not
+for a program deciding whether the counter counts.
+
 ## Testing
 
 `src/**/*.test.ts` runs against the TypeScript sources; Node strips the types,
