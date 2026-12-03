@@ -30,3 +30,6 @@ desktop.ini
 *.local.json
 *.local.svg
 examples/.out/
+
+# Proteus autosave backups produced while importing a sheet
+Project Backups/

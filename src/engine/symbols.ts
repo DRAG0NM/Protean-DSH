@@ -190,6 +190,50 @@ function powerFlag(spec: PowerFlagSpec): SymbolDefinition {
   }
 }
 
+interface GateSpec {
+  name: string
+  title: string
+  /** Input pin names, top to bottom. */
+  inputs: string[]
+}
+
+/**
+ * A logic gate drawn with the pin names Proteus gives its simulator
+ * primitives: inputs `D0`…`Dn` on the left, output `Q` on the right. Those
+ * names are what makes an imported part line up with the built-in digital
+ * model rather than looking like an anonymous block.
+ */
+function gate(spec: GateSpec): SymbolDefinition {
+  const rows = spec.inputs.length
+  const top = -((rows - 1) >> 1) * DIP_PIN_PITCH
+  const halfWidth = 60
+  const reach = halfWidth + DEFAULT_PIN_LENGTH
+  const pins: SymbolPin[] = spec.inputs.map((name, index) =>
+    pin({
+      id: name,
+      name,
+      kind: 'input',
+      x: -reach,
+      y: top + index * DIP_PIN_PITCH,
+      side: 'left',
+    }),
+  )
+  pins.push(pin({ id: 'Q', name: 'Q', kind: 'output', x: reach, y: top + ((rows - 1) / 2) * DIP_PIN_PITCH, side: 'right' }))
+  return {
+    name: spec.name,
+    title: spec.title,
+    prefix: 'U',
+    pins,
+    body: {
+      x1: -halfWidth,
+      y1: top - DIP_PIN_PITCH,
+      x2: halfWidth,
+      y2: top + (rows - 1) * DIP_PIN_PITCH + DIP_PIN_PITCH,
+    },
+    pinLength: DEFAULT_PIN_LENGTH,
+  }
+}
+
 const DEFINITIONS: Record<string, SymbolDefinition> = {
   R: twoTerminal({ name: 'R', title: 'Resistor', prefix: 'R', halfHeight: 20, halfWidth: 8 }),
   C: twoTerminal({ name: 'C', title: 'Capacitor', prefix: 'C', halfHeight: 20, halfWidth: 12 }),
@@ -217,6 +261,18 @@ const DEFINITIONS: Record<string, SymbolDefinition> = {
     halfHeight: 20,
     halfWidth: 14,
   }),
+  // Digital gates named and pinned the way Proteus models its simulator
+  // primitives, so an exported sheet can be linked to those models.
+  NOT: gate({ name: 'NOT', title: 'Digital inverter', inputs: ['D'] }),
+  AND_2: gate({ name: 'AND_2', title: 'Two-input AND gate', inputs: ['D0', 'D1'] }),
+  OR_2: gate({ name: 'OR_2', title: 'Two-input OR gate', inputs: ['D0', 'D1'] }),
+  NAND_2: gate({ name: 'NAND_2', title: 'Two-input NAND gate', inputs: ['D0', 'D1'] }),
+  NOR_2: gate({ name: 'NOR_2', title: 'Two-input NOR gate', inputs: ['D0', 'D1'] }),
+  XOR_2: gate({ name: 'XOR_2', title: 'Two-input XOR gate', inputs: ['D0', 'D1'] }),
+  AND_3: gate({ name: 'AND_3', title: 'Three-input AND gate', inputs: ['D0', 'D1', 'D2'] }),
+  OR_3: gate({ name: 'OR_3', title: 'Three-input OR gate', inputs: ['D0', 'D1', 'D2'] }),
+  NAND_3: gate({ name: 'NAND_3', title: 'Three-input NAND gate', inputs: ['D0', 'D1', 'D2'] }),
+  NOR_3: gate({ name: 'NOR_3', title: 'Three-input NOR gate', inputs: ['D0', 'D1', 'D2'] }),
   LOGICSTATE: {
     name: 'LOGICSTATE',
     title: 'Logic state stimulus',

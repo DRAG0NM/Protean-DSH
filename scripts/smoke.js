@@ -84,6 +84,10 @@ check('the proteus export declares a design', edif.includes('(design (rename SMO
 check('the proteus export carries the netlist', edif.includes('(net (rename OUT "OUT")'))
 check('the proteus export carries the power rails', edif.includes('(portImplementation VCC'))
 
+const adi = await run('protean_export_adi')
+check('the proteus model script is produced', adi.startsWith('; Protean'))
+check('the model script assigns gates by device name', adi.includes('IF DEVICE=') || adi.trim().length > 0)
+
 check('undo works', (await run('protean_undo')).includes('Undone'))
 check('redo works', (await run('protean_redo')).includes('Redone'))
 

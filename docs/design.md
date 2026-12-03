@@ -23,7 +23,8 @@ src/
     layout/     grid placement and obstacle-avoiding orthogonal routing
     pcb/        a second document type: board, pads, tracks, vias, DRC
     sim/        four-valued combinational evaluation of the logic network
-    interop/    writers for other tools: the OrCAD EDIF dialect Proteus imports
+    interop/    writers for other tools: the OrCAD EDIF dialect Proteus imports,
+                plus the ADI script that gives the imported parts simulator models
   tools.ts    tool specs, one per capability; no Harness import
   plugin.ts   the only file that imports the Harness, and it only adapts
   mcp/        JSON-RPC over stdio, reusing tools.ts
@@ -446,14 +447,56 @@ the result:
   the same canonicalizer as `protean_export` and the timestamp is fixed by
   default, so the same schematic produces byte-identical EDIF. That is what lets
   `npm run verify:edif` compare the checked-in example files with the engine.
+- **A pin carries one wire.** A `LOGICSTATE` whose pin has two wires ending on it
+  loses that pin in the imported netlist (`Missing connection of pin 'OUT'`),
+  while the same pin with one wire verifies. Fan-out is therefore drawn from a
+  junction on a wire interior — a T joint, which the importer does reconstruct —
+  instead of from the pin itself.
+- **Wires may not cross a symbol body.** A branch lane routed through a
+  neighbouring symbol's rectangle is accepted at parse time but the imported
+  netlist no longer matches; lanes must run outside every body.
 
-What the bridge deliberately does not claim: the parts Proteus creates are new
-library devices with the exported symbol and pin map, not the vendor devices
-with simulation models. An imported sheet opens, draws and netlist-verifies, but
-simulating it reports `No model specified` until models are mapped — and
-mapping device names to Proteus models is a different problem with a different
-failure mode. Asking for a round trip first, and pretending the simulation came
-free, would have hidden that.
+## Models have to be carried by a second file
+
+The importer rebuilds the drawing and the connectivity, and that is all it
+rebuilds: a device created from an EDIF symbol is a plain library device. Cell
+and instance properties do not become simulator models (tried: `PRIMITIVE` and
+`MODFILE` at cell level, inside `interface`, inside `view` and on the instance),
+so there is nothing the EDIF writer can put in the sheet to make it simulate.
+
+Proteus does have a supported mechanism for assigning properties in bulk:
+`Tools > ASCII Data Import Tool`, which runs an ADI script. The ADI language
+matches components on their properties and assigns new ones — and the simulator
+reads `PRIMITIVE` from the placed component. So the bridge is two files:
+`design.edf` for the drawing and the netlist, `design.adi` for the model
+assignment. The ADI script is generated from the same design, matches by
+`DEVICE` name and hides the property so the schematic stays readable.
+
+That works because the symbol library was given the names and pin names Proteus
+uses for its own simulator primitives: `LOGICSTATE`, `LOGICPROBE`, `NOT`,
+`AND_2` … `NOR_3`, with inputs `D0`, `D1`, `D2` and output `Q`. The devices are
+named identically, so after the ADI pass the simulator resolves the built-in
+model without any user mapping. It is a name-and-shape agreement, which is why
+the symbol library changes in the same commit as the ADI writer.
+
+Vendor packages are outside that agreement. `74HC00` needs `74NAND2.MDF` and
+the `TTLHC` interface model from Labcenter's own libraries and a multi-element
+device structure the importer does not create from a flat EDIF symbol. Assigning
+that automatically would mean writing Proteus's device database, not its
+interchange format, so the bridge states the limitation instead of guessing.
+
+Verification for the little that a closed-source GUI permits: the import log
+must say `Netlist verification complete - schematic matches imported netlist.`
+with no `Missing connection` warnings, and starting the simulation must not open
+an error window. Both were checked against Proteus 9.0 SP2 on a real installation
+for the `majority` example; the truth table itself is verified by the engine's
+testbench, which runs in CI.
+
+What the EDIF pass deliberately does not claim: the parts Proteus creates are
+new library devices, and a vendor IC still needs a real model. An imported sheet
+opens, draws and netlist-verifies; a sheet built from the primitives also
+simulates after the ADI pass. Asking for a round trip first, and pretending every
+simulation came free, would have hidden the difference.
 
 ## Testing
 

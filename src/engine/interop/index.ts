@@ -9,4 +9,5 @@
  * @module protean/engine/interop
  */
 
+export * from './adi.ts'
 export * from './edif.ts'

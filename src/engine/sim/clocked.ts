@@ -42,7 +42,7 @@
 import { partSymbolName, type Design, type DesignPart } from '../design.ts'
 import { deriveNetlist, type Net } from '../nets.ts'
 import { compareNatural } from '../util.ts'
-import { nand, not, resolve, type LogicLevel, type ResolvedLevel } from './logic.ts'
+import { evaluateGate, nand, not, resolve, type LogicLevel, type ResolvedLevel } from './logic.ts'
 import {
   modelForSymbol,
   stimulusLevel,
@@ -245,7 +245,7 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
     const fixed: LogicLevel[][] = Array.from({ length: netCount }, () => [])
     for (const entry of modeled) {
       for (const driver of entry.model.drivers) {
-        if (driver.kind === 'nand') continue
+        if (driver.kind === 'nand' || driver.kind === 'gate') continue
         const netIndex = netOfPin.get(pinKey(entry.ref, driver.output))
         if (netIndex === undefined) continue
         fixed[netIndex].push(
@@ -281,10 +281,13 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
           level = driver.level
         } else if (driver.kind === 'stimulus') {
           level = stimulusLevel(entry.part, states)
-        } else {
+        } else if (driver.kind === 'nand') {
           const inputA = readPin(levels, entry.ref, driver.inputs[0])
           const inputB = readPin(levels, entry.ref, driver.inputs[1])
           level = powered ? nand(inputA, inputB) : 'X'
+        } else {
+          const gateInputs = driver.inputs.map((pin) => readPin(levels, entry.ref, pin))
+          level = powered ? evaluateGate(driver.gate, gateInputs) : 'X'
         }
         drive(entry.ref, driver.output, level)
       }

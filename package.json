@@ -1,6 +1,6 @@
 {
   "name": "@drag0nm/protean",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Circuit design as data: a schematic, netlist and ERC engine that gives DeepSeek Harness agents a native EDA workflow.",
   "license": "MIT",
   "author": "DRAG0NM",
@@ -59,10 +59,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test --test-isolation=none \"src/**/*.test.ts\"",
     "verify": "node scripts/smoke.js",
-    "verify:design": "node scripts/verify-design.js examples/nand/design.json examples/nand/testbench.json && node scripts/verify-design.js examples/toggle/design.json examples/toggle/testbench.json && node scripts/verify-edif.js examples/nand/design.json examples/nand/design.edf && node scripts/verify-edif.js examples/toggle/design.json examples/toggle/design.edf",
-    "verify:edif": "node scripts/verify-edif.js examples/nand/design.json examples/nand/design.edf && node scripts/verify-edif.js examples/toggle/design.json examples/toggle/design.edf",
+    "verify:design": "node scripts/verify-design.js examples/nand/design.json examples/nand/testbench.json && node scripts/verify-design.js examples/toggle/design.json examples/toggle/testbench.json && node scripts/verify-design.js examples/majority/design.json examples/majority/testbench.json && node scripts/verify-edif.js examples/nand/design.json examples/nand/design.edf && node scripts/verify-edif.js examples/toggle/design.json examples/toggle/design.edf && node scripts/verify-edif.js examples/majority/design.json examples/majority/design.edf",
+    "verify:edif": "node scripts/verify-edif.js examples/nand/design.json examples/nand/design.edf && node scripts/verify-edif.js examples/toggle/design.json examples/toggle/design.edf && node scripts/verify-edif.js examples/majority/design.json examples/majority/design.edf",
     "examples": "node scripts/make-examples.js",
-    "check": "tsc -p tsconfig.json --noEmit && node --test --test-isolation=none \"src/**/*.test.ts\" && tsc -p tsconfig.json && node scripts/smoke.js && node scripts/verify-design.js examples/nand/design.json examples/nand/testbench.json && node scripts/verify-design.js examples/toggle/design.json examples/toggle/testbench.json && node scripts/verify-edif.js examples/nand/design.json examples/nand/design.edf && node scripts/verify-edif.js examples/toggle/design.json examples/toggle/design.edf",
+    "check": "tsc -p tsconfig.json --noEmit && node --test --test-isolation=none \"src/**/*.test.ts\" && tsc -p tsconfig.json && node scripts/smoke.js && node scripts/verify-design.js examples/nand/design.json examples/nand/testbench.json && node scripts/verify-design.js examples/toggle/design.json examples/toggle/testbench.json && node scripts/verify-design.js examples/majority/design.json examples/majority/testbench.json && node scripts/verify-edif.js examples/nand/design.json examples/nand/design.edf && node scripts/verify-edif.js examples/toggle/design.json examples/toggle/design.edf && node scripts/verify-edif.js examples/majority/design.json examples/majority/design.edf",
     "prepare": "tsc -p tsconfig.json",
     "serve": "node bin/protean-mcp.js"
   },
@@ -84,3 +84,4 @@
     "typescript": "^5.9.0"
   }
 }
+

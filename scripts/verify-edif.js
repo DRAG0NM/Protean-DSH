@@ -14,7 +14,7 @@
  */
 
 import { readFile } from 'node:fs/promises'
-import { exportEdif, parseDesign } from '../dist/engine/index.js'
+import { exportEdif, exportProteusAdi, parseDesign } from '../dist/engine/index.js'
 
 const [designPath, edifPath] = process.argv.slice(2)
 if (!designPath || !edifPath) {
@@ -72,6 +72,24 @@ const designAt = actual.indexOf('(design (rename ')
 const lastLibraryAt = actual.lastIndexOf('(library (rename ')
 if (designAt < 0 || lastLibraryAt < 0 || designAt < lastLibraryAt) {
   problems.push('the design form must come after every library')
+}
+
+// The ADI sidecar carries the simulator model assignment Proteus applies after
+// the import; it must be current too, or an example would simulate with the XML
+// from one revision and the models of another.
+const adiPath = edifPath.replace(/design\.edf$/, 'design.adi')
+try {
+  const actualAdi = await readFile(adiPath, 'utf8')
+  const expectedAdi = exportProteusAdi(design)
+  if (actualAdi !== expectedAdi) {
+    problems.push(`${adiPath} is not what the engine writes; run npm run examples`)
+  }
+} catch (error) {
+  if (error && error.code === 'ENOENT') {
+    problems.push(`${adiPath} is missing; run npm run examples`)
+  } else {
+    problems.push(`could not read ${adiPath}: ${error instanceof Error ? error.message : String(error)}`)
+  }
 }
 
 if (problems.length > 0) {

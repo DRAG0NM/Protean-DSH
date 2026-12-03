@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.9.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.10.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -31,10 +31,10 @@ Protean 给 DeepSeek Harness（DSH）里的 agent 一个能读、能改、能校
 | 仿真 | 四值求值：网络电平、门输出、冲突、浮空输入与振荡；在 N 个周期内按拍采样成波形 |
 | 验证 | 测试台文件：激励状态与预期网络电平（组合逻辑，或 N 个时钟边沿之后），按用例报告，并以 CI 退出码体现 |
 | 输出 | BOM（表格或 CSV）、独立 SVG 渲染、规范化 JSON 导出 |
-| 交换 | OrCAD 9.2 方言的图形化 EDIF 2.0.0 文档，Proteus 用 `File > Import ECAD Files` 导入，包含符号、放置、导线与网表 |
+| 交换 | OrCAD 9.2 方言的图形化 EDIF 2.0.0 文档，Proteus 用 `File > Import ECAD Files` 导入，包含符号、放置、导线与网表；另附 ASCII Data Import 脚本，把 Proteus 自带的仿真模型挂到导入的器件上 |
 | 编辑 | 不可变编辑、整文档撤销重做、导入与导出 |
 
-封装库是一组固定的标准封装，不是厂商库；通孔器件目前按顶层焊盘建模，因为文档里还没有钻孔表。引擎不导入厂商 `.LIB` 的器件库。它会写一份 Proteus 能打开的 EDIF 文档——Proteus 会拿导入后原理图的网表与文件里的网表比对——但 Proteus 为这些符号新建的是普通库器件，不是安装目录里带仿真模型的厂商器件，所以导入后能打开、能比对网表，直接仿真仍会因缺少模型而报错。带时钟的仿真仍是离散的：没有传播延迟，也没有建立/保持窗口；缺少逻辑模型的器件会被报告出来，而不是猜测。这些是下一步，不是已经做到的。
+封装库是一组固定的标准封装，不是厂商库；通孔器件目前按顶层焊盘建模，因为文档里还没有钻孔表。引擎不导入厂商 `.LIB` 的器件库，也不把 Proteus 工程读回来。它会写一份 Proteus 能打开的 EDIF 文档，Proteus 会拿导入后原理图的网表与文件里的网表比对；同时写一份 ADI 脚本，把 Proteus 自带、名字与引脚都对得上的仿真模型（`LOGICSTATE`、`LOGICPROBE`、基本门）挂到导入的器件上。厂商 IC 封装（如 `74HC00`）在 Proteus 里没有对应原语，仍需要在 Proteus 里绑定真实模型，这一版不假装已经解决。带时钟的仿真仍是离散的：没有传播延迟，也没有建立/保持窗口；缺少逻辑模型的器件会被报告出来，而不是猜测。这些是下一步，不是已经做到的。
 
 ## 安装
 
@@ -86,6 +86,7 @@ dsh plugin --profile web add .
 | `protean_pcb_export` | 把板子作为规范化 JSON 文本返回 |
 | `protean_diff` | 比较两个修订，把文档改动与连通性改动分开 |
 | `protean_export_edif` | 把图面写成 OrCAD 兼容的图形化 EDIF 2.0.0，供 Proteus 导入 |
+| `protean_export_adi` | 写一份 Proteus ASCII Data Import 脚本，给导入的器件挂上仿真模型 |
 | `protean_export` | 返回整份设计的规范化 JSON 文本 |
 | `protean_import` | 用导出的文档替换当前设计 |
 | `protean_undo`、`protean_redo` | 在编辑历史里前后走 |
@@ -111,7 +112,7 @@ dsh plugin --profile web add .
 
 ### 验证设计
 
-`examples/nand` 和 `examples/toggle` 各自把整条工作流放进一个目录：一张原理图、与它放在一起的测试台、同一张图的 Proteus 导出文件，以及一条命令。
+`examples/nand`、`examples/toggle` 和 `examples/majority` 各自把整条工作流放进一个目录：一张原理图、与它放在一起的测试台、同一张图的 Proteus 导出文件与模型脚本，以及一条命令。
 
 ```sh
 npm run build
@@ -126,9 +127,9 @@ ok only second input high
 ok both inputs high
 ```
 
-`toggle` 示例则针对时钟电路做同样的事：它的用例断言一个输出接回自身的 74HC74 在经过一、二、四个上升沿后的 Q。
+`toggle` 示例则针对时钟电路做同样的事：它的用例断言一个输出接回自身的 74HC74 在经过一、二、四个上升沿后的 Q。`majority` 示例是教材里只用与非门的 `Y = AB + AC + BC`，用 Proteus 仿真原语搭建，因此也能导入 Proteus 并直接仿真。
 
-当电路不再符合预期时，同一条命令会以非零码退出——正因如此，原理图才能像其它产物一样在 CI 里被评审。`npm run verify:edif` 另外检查仓库里每个 `design.edf` 是否仍与引擎输出逐字节一致、结构是否符合 Proteus 的期待。
+当电路不再符合预期时，同一条命令会以非零码退出——正因如此，原理图才能像其它产物一样在 CI 里被评审。`npm run verify:edif` 另外检查仓库里每个 `design.edf`、`design.adi` 是否仍与引擎输出逐字节一致、结构是否符合 Proteus 的期待。
 
 格式与取舍见 [docs/design.md](https://github.com/DRAG0NM/Protean/blob/main/docs/design.md)。
 
@@ -138,16 +139,26 @@ ok both inputs high
 
 | | |
 |---|---|
-| ![在 Proteus 中导入的 NAND 图](docs/images/proteus-import.png) | `examples/nand` 在 Proteus 9 Professional 里经 `File > Import ECAD Files` 导入后的样子。日志报告 `Import complete`、`Placing sheet 'page1.SCH'`，以及 `Netlist verification complete - schematic matches imported netlist.` |
+| ![在 Proteus 中导入并仿真的多数表决电路](docs/images/proteus-majority.png) | `examples/majority` 导入 Proteus 9 Professional 并运行仿真后的样子：三个二输入与非门加一个三输入与非门实现 `Y = AB + AC + BC`，三个逻辑状态和一个探针。 |
 
 ```sh
-node scripts/export-edif.js examples/nand/design.json examples/nand/design.edf
-# 或者在 agent 会话里调用 protean_export_edif，再把返回的文本保存成文件
+node scripts/export-edif.js examples/majority/design.json examples/majority/design.edf
+# 或者在 agent 会话里调用 protean_export_edif、protean_export_adi，
+# 再把返回的文本分别保存成 design.edf 与 design.adi
 ```
 
-Proteus 会把导入的器件当成新建的库器件：连通性和图形是对的，但它们不是带仿真模型的厂商器件，所以导入后立刻仿真会报 `No model specified`。把每个 EDIF 器件映射到已有的 Proteus 器件是下一步，不是这一版已经做到的事。
+导入只是前半程。Proteus 会从 EDIF 符号新建普通库器件：图形和连通性是对的，但导入的符号本身不带仿真模型。引擎因此还会在原理图旁写一份 ASCII Data Import 脚本（`protean_export_adi`，即 `design.adi`），按器件名把 Proteus 对应的原语模型挂上去：
 
-`examples/nand` 和 `examples/toggle` 各自在 JSON 旁边带一份 `design.edf`，`npm run verify:edif` 会检查仓库里的文件是否仍与引擎逐字节一致。
+1. `File > Import ECAD Files` → 选 `design.edf`，点 **Continue**。
+2. 关闭 ECAD Importer 标签页，把工程交接出来。
+3. `Tools > ASCII Data Import Tool` → 选 `design.adi`。
+4. 启动仿真（**F12**）；仿真中点一下 `LOGICSTATE` 就能翻转它的电平。
+
+脚本覆盖 Proteus 自己定义的原语：`LOGICSTATE`、`LOGICPROBE`、`NOT`、`AND_2`、`OR_2`、`NAND_2`、`NOR_2`、`XOR_2`、`AND_3`、`OR_3`、`NAND_3`、`NOR_3`，所以用这些器件搭的图导入后不需要再手动配模型就能仿真。厂商封装（如 `74HC00`）是另一回事：Proteus 没有对应原语，必须绑定真实器件模型，这一版不假装已经做到。
+
+导入有两条布局约束，示例都遵守：一个引脚上只接一根导线（Proteus 导入时会把有两根导线落在一个引脚上的器件丢掉该引脚），导线不要穿过符号本体。
+
+`examples/nand`、`examples/toggle`、`examples/majority` 各自在 JSON 旁边带 `design.edf` 和 `design.adi`，`npm run verify:edif` 会检查仓库里的文件是否仍与引擎逐字节一致。
 
 ## Model Context Protocol
 
@@ -187,8 +198,8 @@ npm run check      # 以上全部
 - PCB 创作：在现有规则检查之上做交互式封装放置、过孔与多层布线。
 - 布局辅助：连通性感知的摆放，以及同样避开其它引脚和已有导线的布线。
 - 固件：编译往返，让程序能驱动被仿真的网络。
-- Proteus 模型映射：让导入的器件对应到厂商库器件，使经 EDIF 桥过去的图不仅能打开，也能直接仿真。
-- 反向交换：把 OrCAD EDIF 或 Proteus 网表读回设计文档。
+- 厂商 IC 的 Proteus 模型映射：基本门与交互激励已经能带模型过去，但 `74HC00`、`74HC74` 这类封装仍需要在 Proteus 里绑定真实器件模型。
+- 反向交换：把 OrCAD EDIF 或 Proteus 工程/网表读回设计文档。
 
 ## 许可证
 

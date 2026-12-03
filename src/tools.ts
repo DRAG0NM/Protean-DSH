@@ -53,6 +53,7 @@ import {
   diffDesigns,
   digestDesign,
   exportEdif,
+  exportProteusAdi,
   formatDesignDiff,
   formatClocked,
   formatSimulation,
@@ -928,6 +929,15 @@ export function createToolSpecs(): ToolSpec[] {
         const design = requireState(context).journal.current()
         const name = optionalString(args, 'name')
         return exportEdif(design, name ? { name } : {})
+      },
+    },
+    {
+      name: 'protean_export_adi',
+      description:
+        'Return a Proteus ASCII Data Import script that assigns the built-in simulator model to every part whose symbol has a matching Proteus primitive (LOGICSTATE, LOGICPROBE, NOT, AND_2, NAND_2, OR_3 ...). After importing the EDIF file, apply this with Tools > ASCII Data Import Tool in Proteus; without it the imported parts are plain library devices and simulation reports "No model specified".',
+      parameters: {},
+      run(_args, context) {
+        return exportProteusAdi(requireState(context).journal.current())
       },
     },
     {

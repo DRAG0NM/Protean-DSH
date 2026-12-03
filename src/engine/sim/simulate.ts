@@ -27,7 +27,7 @@
 import { partSymbolName, type Design, type DesignPart } from '../design.ts'
 import { deriveNetlist, type Net } from '../nets.ts'
 import { compareNatural } from '../util.ts'
-import { nand, resolve, type LogicLevel, type ResolvedLevel } from './logic.ts'
+import { evaluateGate, nand, resolve, type LogicLevel, type ResolvedLevel } from './logic.ts'
 import {
   modelForSymbol,
   stimulusLevel,
@@ -190,10 +190,15 @@ export function simulate(design: Design, options: SimOptions = {}): SimResult {
           level = driver.level
         } else if (driver.kind === 'stimulus') {
           level = stimulusLevel(entry.part, states)
-        } else {
+        } else if (driver.kind === 'nand') {
           const inputA = levelAt(current, netOfPin.get(pinKey(entry.ref, driver.inputs[0])))
           const inputB = levelAt(current, netOfPin.get(pinKey(entry.ref, driver.inputs[1])))
           level = powered ? nand(inputA, inputB) : 'X'
+        } else {
+          const gateInputs = driver.inputs.map((pin) =>
+            levelAt(current, netOfPin.get(pinKey(entry.ref, pin))),
+          )
+          level = powered ? evaluateGate(driver.gate, gateInputs) : 'X'
         }
         outputs.set(pinKey(entry.ref, driver.output), level)
         const outputNet = netOfPin.get(pinKey(entry.ref, driver.output))
@@ -210,7 +215,7 @@ export function simulate(design: Design, options: SimOptions = {}): SimResult {
   const seed: LogicLevel[][] = Array.from({ length: netCount }, () => [])
   for (const entry of modeled) {
     for (const driver of entry.model.drivers) {
-      if (driver.kind === 'nand') continue
+      if (driver.kind === 'nand' || driver.kind === 'gate') continue
       const outputNet = netOfPin.get(pinKey(entry.ref, driver.output))
       if (outputNet === undefined) continue
       seed[outputNet].push(
