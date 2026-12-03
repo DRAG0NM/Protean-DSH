@@ -64,6 +64,26 @@ try {
 }
 check('the export is valid json', roundTripped, `${exported.length} bytes`)
 
+const edif = await run('protean_export_edif', { name: 'SMOKE' })
+const balanced = (() => {
+  let depth = 0
+  let inString = false
+  for (const char of edif) {
+    if (inString) {
+      if (char === '"') inString = false
+      continue
+    }
+    if (char === '"') inString = true
+    else if (char === '(') depth += 1
+    else if (char === ')') depth -= 1
+  }
+  return depth === 0 && !inString
+})()
+check('the proteus export is a balanced document', balanced, `${edif.length} bytes`)
+check('the proteus export declares a design', edif.includes('(design (rename SMOKE "SMOKE")'))
+check('the proteus export carries the netlist', edif.includes('(net (rename OUT "OUT")'))
+check('the proteus export carries the power rails', edif.includes('(portImplementation VCC'))
+
 check('undo works', (await run('protean_undo')).includes('Undone'))
 check('redo works', (await run('protean_redo')).includes('Redone'))
 

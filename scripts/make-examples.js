@@ -33,7 +33,9 @@ async function writeExample(name, designText, testbench) {
   const design = parseDesign(designText)
   await writeFile(`examples/${name}/design.json`, serializeDesign(design), 'utf8')
   await writeFile(`examples/${name}/testbench.json`, serializeTestbench(testbench), 'utf8')
-  process.stdout.write(`wrote examples/${name}/{design,testbench}.json\n`)
+  const edif = await session(`example-${name}`)('protean_export_edif', { name: name.toUpperCase() })
+  await writeFile(`examples/${name}/design.edf`, edif, 'utf8')
+  process.stdout.write(`wrote examples/${name}/{design,testbench}.json and design.edf\n`)
 }
 
 /** A 74HC00 gate with both inputs driven independently, output on net OUT. */

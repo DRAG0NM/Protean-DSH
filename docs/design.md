@@ -23,6 +23,7 @@ src/
     layout/     grid placement and obstacle-avoiding orthogonal routing
     pcb/        a second document type: board, pads, tracks, vias, DRC
     sim/        four-valued combinational evaluation of the logic network
+    interop/    writers for other tools: the OrCAD EDIF dialect Proteus imports
   tools.ts    tool specs, one per capability; no Harness import
   plugin.ts   the only file that imports the Harness, and it only adapts
   mcp/        JSON-RPC over stdio, reusing tools.ts
@@ -141,7 +142,9 @@ The test suite asserts this rather than assuming it.
   config schema that is never exercised is a claim, not a feature.
 - **No vendor library import yet.** The symbol library is built in. Reading a
   vendor `.LIB` is a real problem with real edge cases, and pretending to solve
-  it would be worse than not offering it.
+  it would be worse than not offering it. The EDIF bridge writes a document
+  Proteus can import; it does not read a Proteus library back, and the
+  properties that would map a part to a vendor model are not guessed at.
 
 ## Review is advisory, checks are hard
 
@@ -388,6 +391,69 @@ A clocked case is still an observation, not a timing assertion. It says what the
 net settled at after N edges; it does not say when within the cycle it changed,
 and it cannot express a race or a setup violation, because the model has no
 delays to violate.
+
+## A bridge is a file format, not an API
+
+The obvious way to open a Protean design in Proteus would be to drive Proteus.
+There is nothing to drive: the suite has no COM automation, no scripting entry
+point and no batch mode. `PDS.exe` accepts only a project path on the command
+line, and the one door for foreign data is `File > Import ECAD Files`, which
+accepts an OrCAD graphical EDIF 2.0.0 export or a PDIF *project* file.
+
+PDIF PROJECT 1.0 is Labcenter's own interchange format; the importer parses it
+(`PDIFProjectImporter`), but no specification, sample or exporter for it exists
+outside Labcenter, and Proteus itself only imports it. EDIF is the documented
+route — Labcenter's help explicitly names OrCAD 9.2 and 17.2 exports — and a
+real 9.2 export is enough of a reference to write a compatible document. So
+`engine/interop/edif.ts` is a writer for one dialect of one format, not a
+driver.
+
+The file has to be the *graphical* EDIF export, not the netlist one. OrCAD has
+two exporters: `Create Netlist > EDIF 2.0.0` produces `.edn` with no drawing,
+while `File > Export Design > EDIF` produces `.edf` with symbols, placement and
+wire geometry. Proteus uses the drawing too: after importing it generates its
+own netlist from the imported schematic and compares it with the netlist stored
+in the EDIF file, so a clean import proves that the drawing and the
+connectivity agree.
+
+Several details of the dialect are not what a reader of the EDIF specification
+would guess, and each was found by importing a file into Proteus 9 and reading
+the result:
+
+- **The `design` form decides whether anything happens at all.** A file whose
+  libraries parse correctly but which has no
+  `(design (rename <name> "<name>") (cellRef <name> (libraryRef <name>)))` at
+  the end is accepted with `Parsing COMPLETE`, imports no devices, places no
+  sheet and compares two empty netlists. The design form is what points at the
+  root schematic.
+- **The symbol drawing lives inside `interface`**, next to the ports, not next
+  to it. Emitting `(symbol …)` as a sibling of `(interface …)` makes the
+  importer warn `No 'symbol' or 'contents' in the cell` and drop the drawing.
+- **The unit is chosen so pin pitch lands on 100 mil.** The 9.2 export uses
+  1/100 mil units; a schematic tick is 10 mil, so the writer scales a tick to
+  100 units instead of the arithmetically obvious 1000. That puts the built-in
+  DIP symbols' 100-tick pin pitch on the standard 100 mil grid the importer
+  assumes, and keeps every drawing coordinate an integer.
+- **Power flags become design ports, not parts.** OrCAD has no part for a rail:
+  a power symbol is a `CAPSYM` graphic cell placed as a page-level
+  `portImplementation`, and the net it names is declared as a port in the design
+  view's interface and referenced from nets as a bare `(portRef <name>)`. That
+  is reproduced exactly; a power flag is not emitted as an instance.
+- **Wire geometry belongs to the net.** The engine already derives which wire
+  ids belong to each net, so each net's `figure WIRE` carries exactly those
+  segments, and every pin on the net appears once in `joined`.
+- **Output is canonical, including the status block.** The design is run through
+  the same canonicalizer as `protean_export` and the timestamp is fixed by
+  default, so the same schematic produces byte-identical EDIF. That is what lets
+  `npm run verify:edif` compare the checked-in example files with the engine.
+
+What the bridge deliberately does not claim: the parts Proteus creates are new
+library devices with the exported symbol and pin map, not the vendor devices
+with simulation models. An imported sheet opens, draws and netlist-verifies, but
+simulating it reports `No model specified` until models are mapped — and
+mapping device names to Proteus models is a different problem with a different
+failure mode. Asking for a round trip first, and pretending the simulation came
+free, would have hidden that.
 
 ## Testing
 
