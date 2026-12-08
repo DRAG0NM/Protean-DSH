@@ -21,8 +21,9 @@ src/
     analysis/   engineer-style review and a machine-readable digest
     diff/       compare two revisions: document changes vs meaning changes
     layout/     grid placement and obstacle-avoiding orthogonal routing
-    pcb/        a second document type: board, pads, tracks, vias, DRC
-    sim/        four-valued combinational evaluation of the logic network
+    pcb/        a second document type: board, pads, tracks, vias, DRC,
+                unrouted-flywire analysis and routing
+    sim/        four-valued combinational evaluation and the clocked layer
     interop/    writers for other tools: the OrCAD EDIF dialect Proteus imports,
                 plus the ADI script that gives the imported parts simulator models
   tools.ts    tool specs, one per capability; no Harness import
@@ -115,6 +116,21 @@ The journal keeps whole snapshots, capped at 100. A schematic is small and edits
 are rare — the memory is not worth optimizing against the correctness of a
 hand-written inverse.
 
+### One journal type, two documents
+
+The journal is generic: `Journal<T>` owns a stack of snapshots of whatever
+document type it guards, with the clone injected (`structuredClone` by default).
+A schematic is `Journal<Design>`, which is the shape every schematic caller
+already had; a PCB is `Journal<PcbDesign>`.
+
+Two journals, not one, and that is the point. Undoing a schematic edit must not
+also rewind the copper, and undoing a footprint move must not disturb the
+schematic. Each history has its own labels — "move U1", "route PCB net(s)" — so
+`protean_status` and `protean_pcb_status` can say what the next undo would
+reverse without asking the other document. Building a board from the schematic
+(`pcbFromDesign`) starts a fresh PCB journal, because the previous board was
+derived from a different sheet and its history no longer describes this one.
+
 ## Serialization is canonical
 
 `serializeDesign` sorts parts by reference designator, wires by id, junctions and
@@ -190,6 +206,13 @@ same neighbourhood. It drops wiring by default. A wire was routed to the old pin
 positions, so keeping it after a move would silently change what the schematic
 means — worse than losing it.
 
+Batch routing is the same search repeated, not a different one. `routeAll` builds
+one obstacle list from the symbol bodies and routes every connection against it
+independently, so a connection's result depends on the sheet and not on its
+position in the batch. Connections it cannot route come back by name instead of
+aborting the call; `protean_route_all` commits the successful wires and, with
+`stopOnFailure`, refuses the whole batch so the placement can be fixed first.
+
 ## PCB is a second document
 
 `engine/pcb/` does not extend `Design`. A PCB has different nouns (pads, tracks,
@@ -203,11 +226,6 @@ between two segments, with parallel, collinear, crossing and endpoint cases
 handled separately; track-to-pad subtracts the copper width and the pad radius.
 A bounding-box approximation would be simpler and would be wrong at exactly the
 places a clearance check matters — the corners.
-
-The PCB document has no net information yet. That is why two bits of copper that
-touch on the same layer are always a short, with one exemption for a continuous
-route that only shares an endpoint. Supporting same-net T junctions needs a net
-field on the document first; the check should not guess.
 
 ## Copper knows its net, but never guesses
 
@@ -228,6 +246,22 @@ net information — stripped by a converter, hand-edited, produced by an older
 version — must not silently pass a rule check because everything became
 "possibly the same net". Being quietly wrong is worse than being noisy.
 
+One case deserves calling out. A track that stops inside a pad is normally a
+connection, not a clearance problem, so the track-to-pad rule steps aside. When
+both the track and the pad carry *known and different* nets, the copper has
+joined the wrong net, and the usual deference would hide exactly the defect the
+rule exists for — so `knownNetConflict` keeps the finding. Known-and-different
+is the only combination that reports; known-and-unknown and
+unknown-and-unknown stay quiet, as everywhere else.
+
+A through-hole pad is not a top-layer rectangle with a flag on it. Its copper
+exists on both layers, so a track on either layer may connect to it and a track
+on either layer must clear it. The pad carries `throughHole` and a finished
+`drill`, the DRC gained `pad-drill-too-small` beside `via-drill-too-small`, and
+the renderer draws the pad in both layer groups with the hole on top. The drill
+is a property of the copper rather than a separate table, which is why the
+checker and the router need nothing else to know the board is drilled.
+
 The netlist import is a bootstrap, and says so: it creates one placeholder
 footprint per schematic part, lays the pads out from the symbol's pin count and
 assigns the nets that the netlist already knows. It is not a real footprint
@@ -241,6 +275,58 @@ a track width plus the clearance, other-net pads become rectangles inflated the
 same way, and same-net copper is simply not an obstacle. One algorithm now serves
 two documents, which is the payoff of keeping the router free of schematic
 concepts.
+
+## A board is routed on a bounded lattice
+
+A PCB route is a search over two layers at once. The lattice is the same
+Manhattan grid as the schematic router, but a node is a point *and* a layer, so a
+path can continue on the layer it is on, and the layer is part of the state
+rather than a property of the whole run.
+
+The search starts on a layer both terminal pads can reach. A through-hole pad
+reaches both layers; a surface-mount pad reaches only its own. If no layer is
+shared, the connection is reported unreachable rather than routed through a
+layer one of the pads cannot touch.
+
+With `allowVias` the router may change layers at a via, which costs a fixed
+budget in ticks (250 by default) on top of the length and bend costs. A via needs
+a drill and a copper diameter; both default from the design rules (30 mil drill,
+60 mil copper, raised when the drill needs more room), and a same-net via already
+at that point is reused instead of stacked. Vias are also obstacles to every
+other net on both layers, because their copper exists on both.
+
+Two bounds keep a wrong board from turning into a hung call. The lattice is
+clipped to the board rectangle: a route that would have to leave the board is
+unreachable by construction, not accepted and then reported by the rule check.
+And the node budget (`maxNodes`, 250,000 by default) is checked against the
+lattice before its arrays are allocated, and caps the number of expanded search
+states as well; either limit returns `unreachable` instead of growing without
+bound. The caller sees a failed connection naming the pads, which is a usable
+answer; a route guessed through copper is not.
+
+## Connectivity is measured with a spanning tree
+
+`protean_pcb_check` says whether the copper is legal. It does not say whether the
+circuit is actually wired, because a board can pass every clearance rule with
+half its nets unconnected. `engine/pcb/ratsnest.ts` answers the other question.
+
+The analysis builds components from geometry alone: pads, tracks and vias that
+belong to a known net are one node, and two pieces of copper are joined when
+their real shapes touch, with a through-hole pad counting on both layers. The
+result is per net a set of components; the pads on distinct components are
+unrouted, and a Kruskal minimum spanning tree in Manhattan distance — with ties
+broken by sorted pad indices so the order never depends on map iteration —
+produces one deterministic flywire per missing connection. `protean_pcb_ratsnest`
+prints those flywires; `protean_pcb_status` prints the one-line verdict.
+
+Batch routing uses the same tree as its work list. `routeAllPcb` computes each
+net's spanning edges, skips edges whose endpoints are already copper-connected
+(so it never re-routes a net that was wired by hand), routes the rest, and — when
+some edges fail — retries once with the failed edges first, because a later edge
+can open a lane for an earlier one. It reports every edge it could not route,
+and `stopOnFailure` returns the original board untouched rather than a
+half-routed one. A board is a snapshot, not a promise: after routing, the
+ratsnest is what tells the caller whether the board is electrically whole.
 
 ## Diffs are first class
 
@@ -329,6 +415,45 @@ agent: one row per cycle, one character per net, and the same values also
 available as structured data. A picture is for a human reviewing a design, not
 for a program deciding whether the counter counts.
 
+## Models are table entries, not branches
+
+`engine/sim/models.ts` is the bridge between a symbol and the evaluator, and it
+is data. A part model is a list of drivers; each driver names the pin it drives
+and the pins it reads, and an evaluator dispatches on its `kind`. Adding a device
+is a table entry, and the evaluation loop never learns its name.
+
+The combinable kinds cover the arithmetic of a datasheet without special cases:
+
+- a `GateDriverModel` is one primitive gate — `NOT` … `NOR_3` — evaluated with the
+  same four-valued truth table as everything else;
+- a `FunctionDriverModel` is a pure evaluator for anything wider or irregular.
+  The 74HC138 decoder is eight of them, one per output, each reading the same six
+  pins. Its four-value rule is the part that matters: a definitively disabled
+  decoder drives every output high even while the address is unknown, a
+  definitively enabled one decodes only a fully known address, and everything in
+  between drives `X` instead of inventing an address;
+- the quad packages (`74HC00/02/04/08/32/86`) are four gate rows each, and the
+  hex inverter is six, with `power` naming VCC and GND so an unpowered output
+  reads `X` rather than a plausible level.
+
+The clocked packages are described the same way, with two shapes for two kinds of
+device. A `FlipFlopPartModel` lists independent storage units — `74HC74` has two,
+each with clock, data, clear, preset, Q and QN — because the units genuinely do
+not interact. A `StateMachinePartModel` carries arbitrary state plus `step` and
+`evaluate` for devices whose bits are shared: the 74HC161 counter and the 74HC595
+shift register with its separate output latch. Both describe state as a map of
+levels rather than as integers, so an unknown input propagates honestly: a
+counter holding an unknown bit reports an unknown count, not the last number it
+saw.
+
+Two conventions are worth writing down because they look like bugs until they are
+not. First, the enable and clear inputs are active-low, and a floating one counts
+as deasserted — `Z` is the level of a pin nothing drives, and a floating
+asynchronous clear must not clear a part. Second, an undecided enable is `X` and
+becomes unknown state, because "maybe it counted" is the true answer. Neither
+convention guesses; both keep the simulator's central claim that it reports what
+it does not know.
+
 ## Footprints are data, and the units have consequences
 
 A package in `engine/pcb/library.ts` is a name, a title and a list of pad
@@ -355,10 +480,34 @@ were chosen for and wrong for anything real. Rules that fire on correct input
 train people to ignore the rule checker.
 
 What the library deliberately does not claim: these are standard packages, not a
-vendor library, and a through-hole part is currently modelled as top-layer pads
-with no drill table, because the document has no drill per pad. That is a real
-limitation, and it is written down rather than papered over with a plausible
-drill size that the rule check could not verify anyway.
+vendor library. The through-hole packages (`DIP-8`, `DIP-14`, `DIP-16`, `THT-2`,
+`TO-92`) do carry a plated hole and its drill, defaulting to 40 mil — legal
+against the 30 mil minimum, so the library never ships a package its own rule
+check rejects. What they still do not carry is a supplier's annular-ring or
+plating specification; the drill is a number the rules can check, not a
+fabrication drawing.
+
+## A footprint moves, the copper stays behind
+
+`engine/pcb/edits.ts` adds the two edits a board actually needs before routing is
+worth anything: move a footprint to an absolute point, and rotate it by a quarter
+turn about its own origin. Both are pure and both return a new document, like
+every other edit in the engine.
+
+They are simple because of a representation decision made earlier: a footprint
+stores its pads as offsets from the footprint origin, so moving one is a single
+coordinate change, and rotation is applied to the offsets rather than kept as a
+separate field. Only quarter turns are allowed, which keeps the arithmetic exact:
+a 90 or 270 degree turn swaps a rectangular pad's width and height, four turns
+return every pad to where it started, and no document ever holds a fractional
+coordinate or a matrix stack.
+
+The consequence is deliberate and is repeated in the tool's own description:
+already-routed copper does not follow a moved part. A track was routed to the old
+pad position, and silently bending it to the new one would change the copper
+without anyone declaring it. The ratsnest list and the DRC both show the damage
+after a move, which is the honest failure mode — the board is visibly
+half-routed rather than quietly wrong.
 
 ## A testbench is a file, not a habit
 
