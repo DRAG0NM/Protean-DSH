@@ -53,6 +53,8 @@ import {
   checkPcb,
   diffDesigns,
   digestDesign,
+  exportEdif,
+  exportProteusAdi,
   formatDesignDiff,
   formatClocked,
   formatSimulation,
@@ -1225,6 +1227,31 @@ export function createToolSpecs(): ToolSpec[] {
       parameters: {},
       run(_args, context) {
         return serializeDesign(requireState(context).journal.current())
+      },
+    },
+    {
+      name: 'protean_export_edif',
+      description:
+        'Export the schematic as a graphical EDIF 2.0.0 document in the OrCAD dialect that Proteus 9 imports through File > Import ECAD Files. Save the returned text as a .edf file and import it there to open this circuit in Proteus. The imported netlist is compared by Proteus against the one in the file, so a clean import means the connectivity survived.',
+      parameters: {
+        name: {
+          type: 'string',
+          description: 'Design name written into the document (the project and library name); PROTEAN by default.',
+        },
+      },
+      run(args, context) {
+        const design = requireState(context).journal.current()
+        const name = optionalString(args, 'name')
+        return exportEdif(design, name ? { name } : {})
+      },
+    },
+    {
+      name: 'protean_export_adi',
+      description:
+        'Return a Proteus ASCII Data Import script that assigns the built-in simulator model to every part whose symbol has a matching Proteus primitive (LOGICSTATE, LOGICPROBE, NOT, AND_2, NAND_2, OR_3 ...). After importing the EDIF file, apply this with Tools > ASCII Data Import Tool in Proteus; without it the imported parts are plain library devices and simulation reports "No model specified".',
+      parameters: {},
+      run(_args, context) {
+        return exportProteusAdi(requireState(context).journal.current())
       },
     },
     {

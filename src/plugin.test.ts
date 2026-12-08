@@ -50,7 +50,7 @@ test('apply registers every tool as an effect with the same names as TOOL_NAMES'
   await apply(mockContext(registered, disposers))
 
   const names = registered.map((tool) => tool.name)
-  assert.equal(names.length, 40, `expected 40 registered tools, got ${names.length}`)
+  assert.ok(names.length >= 42, `expected at least 42 registered tools, got ${names.length}`)
   assert.deepEqual(names, [...TOOL_NAMES])
   assert.deepEqual(new Set(names), new Set(TOOL_NAMES))
   assert.equal(disposers.length, registered.length, 'every registration returns its dispose')

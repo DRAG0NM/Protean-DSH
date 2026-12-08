@@ -10,7 +10,7 @@ import {
   serializeTestbench,
 } from './engine/index.ts'
 
-const EXAMPLES = ['nand', 'toggle', 'half-adder', 'counter', 'decoder'] as const
+const EXAMPLES = ['nand', 'toggle', 'majority', 'half-adder', 'counter', 'decoder'] as const
 
 function readExample(example: string, file: string): Promise<string> {
   return readFile(new URL(`../examples/${example}/${file}`, import.meta.url), 'utf8')

@@ -1,0 +1,8 @@
+; Protean - Proteus simulator model properties.
+; Import design.edf with File > Import ECAD Files, then apply this file
+; with Tools > ASCII Data Import Tool before starting the simulation.
+; The imported parts are plain library devices; this attaches the matching
+; built-in model by device name and hides the property from the drawing.
+IF DEVICE="LOGICSTATE"
+PRIMITIVE="DIGITAL,RTDSTATE",HIDE
+END

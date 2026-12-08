@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.8.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.10.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -31,9 +31,10 @@ The engine has no dependency on the Harness or on any editor. The DSH plugin is 
 | Simulation | Four-valued evaluation: net levels, gate outputs, contention, floating inputs and oscillation; clocked sampling into a waveform over N cycles |
 | Verification | A testbench file: stimulus states and expected net levels, either combinational or after N clock edges, reported per case and as a CI exit code |
 | Output | Bill of materials as a table or CSV, standalone SVG rendering, canonical JSON export |
+| Interchange | A graphical EDIF 2.0.0 document in the OrCAD 9.2 dialect that Proteus imports with `File > Import ECAD Files`, carrying symbols, placement, wires and the netlist, plus the ASCII Data Import script that attaches Proteus's built-in simulator models to the imported parts |
 | Editing | Immutable edits, undo and redo over whole documents, import and export |
 
-The package library is a fixed set of standard packages, not a vendor library, and a through-hole part is modelled as top-layer pads because the document has no drill table yet. The engine does not import a device library from a vendor `.LIB` or drive a commercial EDA suite. The clocked simulation is discrete: there are no propagation delays or setup and hold windows, and a part without a logic model is reported rather than guessed at. Those are the next steps, not claims.
+The package library is a fixed set of standard packages, not a vendor library, and a through-hole part is modelled as top-layer pads because the document has no drill table yet. The engine does not import a device library from a vendor `.LIB`, and it does not read a Proteus project back. It does write an EDIF document that Proteus opens — and Proteus verifies the imported schematic's netlist against the one in the file — plus an ADI script that gives the imported parts the simulator models Proteus already ships for `LOGICSTATE`, `LOGICPROBE` and the primitive gates. Vendor IC packages still need a real model assigned in Proteus; the bridge does not pretend otherwise. The clocked simulation is discrete: there are no propagation delays or setup and hold windows, and a part without a logic model is reported rather than guessed at. Those are the next steps, not claims.
 
 ## Install
 
@@ -84,6 +85,8 @@ The package declares `dsh.bundle.patch`, so `dsh plugin add` treats it as a bund
 | `protean_pcb_render` | Render a PCB document as a standalone SVG document |
 | `protean_pcb_export` | Return the board as canonical JSON text |
 | `protean_diff` | Compare two revisions, separating document changes from connectivity changes |
+| `protean_export_edif` | Write the sheet as OrCAD-compatible graphical EDIF 2.0.0 for Proteus to import |
+| `protean_export_adi` | Write the Proteus ASCII Data Import script that attaches simulator models to the imported parts |
 | `protean_export` | Return the whole design as canonical JSON text |
 | `protean_import` | Replace the open design with an exported document |
 | `protean_undo`, `protean_redo` | Walk the edit history |
@@ -109,7 +112,7 @@ Coordinates are integer ticks of 0.01 inch. Integers keep connectivity exact: a 
 
 ### Verify a design
 
-`examples/nand` and `examples/toggle` are the whole workflow in one directory each: a schematic, a testbench beside it, and one command.
+`examples/nand`, `examples/toggle` and `examples/majority` are the whole workflow in one directory each: a schematic, a testbench beside it, the same schematic exported for Proteus together with the model script, and one command.
 
 ```sh
 npm run build
@@ -124,11 +127,56 @@ ok only second input high
 ok both inputs high
 ```
 
-The `toggle` example does the same for a clocked circuit: its cases assert Q after one, two and four rising edges, against a 74HC74 wired back on itself.
+The `toggle` example does the same for a clocked circuit: its cases assert Q after one, two and four rising edges, against a 74HC74 wired back on itself. The `majority` example is the textbook NAND-only `Y = AB + AC + BC` circuit built from Proteus simulator primitives, so it can also be imported and simulated in Proteus.
 
-The same command exits non-zero when the circuit stops matching its expectations, which is what lets a schematic be reviewed in CI like any other artefact.
+The same command exits non-zero when the circuit stops matching its expectations, which is what lets a schematic be reviewed in CI like any other artefact. `npm run verify:edif` separately checks that each checked-in `design.edf` and `design.adi` still matches the engine's output and has the shape Proteus expects.
 
 The format and the decisions behind it are in [docs/design.md](https://github.com/DRAG0NM/Protean/blob/main/docs/design.md).
+
+## Open the sheet in Proteus
+
+The same design data can leave the engine as an EDIF 2.0.0 document in the
+OrCAD Capture 9.2 dialect, which is the one Labcenter documents for
+`File > Import ECAD Files` in Proteus. The exported file carries the symbol
+drawing, the placement, the wires and the netlist; Proteus rebuilds the
+schematic and then compares its own netlist against the one in the file.
+
+| | |
+|---|---|
+| ![The imported majority sheet in Proteus](docs/images/proteus-majority.png) | The `examples/majority` design imported into Proteus 9 Professional and simulated: three two-input NANDs and one three-input NAND wired as `Y = AB + AC + BC`, with three logic states and a probe. |
+
+```sh
+node scripts/export-edif.js examples/majority/design.json examples/majority/design.edf
+# or, from an agent session: protean_export_edif and protean_export_adi,
+# then save the returned text as design.edf and design.adi
+```
+
+Importing is the first half. Proteus creates plain library devices from the
+EDIF symbols — the drawing and the connectivity are correct, but the built-in
+simulator model is not part of an imported symbol. The engine therefore also
+writes an ASCII Data Import script beside the sheet (`protean_export_adi`,
+`design.adi`), which attaches the matching Proteus primitive model by device
+name:
+
+1. `File > Import ECAD Files` → choose `design.edf`, click **Continue**.
+2. Close the ECAD Importer tab so the project is handed over.
+3. `Tools > ASCII Data Import Tool` → choose `design.adi`.
+4. Start the simulation (**F12**); click a `LOGICSTATE` to toggle it.
+
+The script covers the parts whose names Proteus itself defines —
+`LOGICSTATE`, `LOGICPROBE`, `NOT`, `AND_2`, `OR_2`, `NAND_2`, `NOR_2`,
+`XOR_2`, `AND_3`, `OR_3`, `NAND_3`, `NOR_3` — so a design built from those
+parts simulates without any manual model assignment. Vendor packages such as
+`74HC00` are a different problem: Proteus has no primitive for them, they need
+a real device model, and the bridge does not pretend otherwise yet.
+
+Two layout rules matter for the import, and the examples follow them: a pin
+carries one wire (Proteus drops a pin that has two wires ending on it when the
+document is imported), and wires must not be drawn through a symbol body.
+
+`examples/nand`, `examples/toggle` and `examples/majority` each ship a
+`design.edf` and a `design.adi` beside the JSON, and `npm run verify:edif`
+checks that the checked-in files still match the engine byte for byte.
 
 ## Model Context Protocol
 
@@ -168,7 +216,8 @@ The unit tests import the TypeScript sources directly: Node strips the types, so
 - PCB authoring: interactive footprint placement, vias and multi-layer routing on top of the current rule check.
 - Layout assistance: connectivity-aware placement, and routing that also avoids other pins and existing wires.
 - Firmware: a compiler round trip, so a program can drive the simulated nets.
-- A native bridge to the Proteus (Labcenter) suite, so a sheet authored here can be opened, simulated and manufactured there.
+- Proteus models for vendor ICs: the primitive gates and the interactive stimuli already carry their simulator models across, but a `74HC00` or a `74HC74` still needs a real device model assigned in Proteus.
+- Reverse interchange: read an OrCAD EDIF or a Proteus project/netlist back into the design document.
 
 ## License
 

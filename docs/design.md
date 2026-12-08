@@ -23,6 +23,8 @@ src/
     layout/     grid placement and obstacle-avoiding orthogonal routing
     pcb/        a second document type: board, pads, tracks, vias, DRC
     sim/        four-valued combinational evaluation of the logic network
+    interop/    writers for other tools: the OrCAD EDIF dialect Proteus imports,
+                plus the ADI script that gives the imported parts simulator models
   tools.ts    tool specs, one per capability; no Harness import
   plugin.ts   the only file that imports the Harness, and it only adapts
   mcp/        JSON-RPC over stdio, reusing tools.ts
@@ -141,7 +143,9 @@ The test suite asserts this rather than assuming it.
   config schema that is never exercised is a claim, not a feature.
 - **No vendor library import yet.** The symbol library is built in. Reading a
   vendor `.LIB` is a real problem with real edge cases, and pretending to solve
-  it would be worse than not offering it.
+  it would be worse than not offering it. The EDIF bridge writes a document
+  Proteus can import; it does not read a Proteus library back, and the
+  properties that would map a part to a vendor model are not guessed at.
 
 ## Review is advisory, checks are hard
 
@@ -388,6 +392,111 @@ A clocked case is still an observation, not a timing assertion. It says what the
 net settled at after N edges; it does not say when within the cycle it changed,
 and it cannot express a race or a setup violation, because the model has no
 delays to violate.
+
+## A bridge is a file format, not an API
+
+The obvious way to open a Protean design in Proteus would be to drive Proteus.
+There is nothing to drive: the suite has no COM automation, no scripting entry
+point and no batch mode. `PDS.exe` accepts only a project path on the command
+line, and the one door for foreign data is `File > Import ECAD Files`, which
+accepts an OrCAD graphical EDIF 2.0.0 export or a PDIF *project* file.
+
+PDIF PROJECT 1.0 is Labcenter's own interchange format; the importer parses it
+(`PDIFProjectImporter`), but no specification, sample or exporter for it exists
+outside Labcenter, and Proteus itself only imports it. EDIF is the documented
+route — Labcenter's help explicitly names OrCAD 9.2 and 17.2 exports — and a
+real 9.2 export is enough of a reference to write a compatible document. So
+`engine/interop/edif.ts` is a writer for one dialect of one format, not a
+driver.
+
+The file has to be the *graphical* EDIF export, not the netlist one. OrCAD has
+two exporters: `Create Netlist > EDIF 2.0.0` produces `.edn` with no drawing,
+while `File > Export Design > EDIF` produces `.edf` with symbols, placement and
+wire geometry. Proteus uses the drawing too: after importing it generates its
+own netlist from the imported schematic and compares it with the netlist stored
+in the EDIF file, so a clean import proves that the drawing and the
+connectivity agree.
+
+Several details of the dialect are not what a reader of the EDIF specification
+would guess, and each was found by importing a file into Proteus 9 and reading
+the result:
+
+- **The `design` form decides whether anything happens at all.** A file whose
+  libraries parse correctly but which has no
+  `(design (rename <name> "<name>") (cellRef <name> (libraryRef <name>)))` at
+  the end is accepted with `Parsing COMPLETE`, imports no devices, places no
+  sheet and compares two empty netlists. The design form is what points at the
+  root schematic.
+- **The symbol drawing lives inside `interface`**, next to the ports, not next
+  to it. Emitting `(symbol …)` as a sibling of `(interface …)` makes the
+  importer warn `No 'symbol' or 'contents' in the cell` and drop the drawing.
+- **The unit is chosen so pin pitch lands on 100 mil.** The 9.2 export uses
+  1/100 mil units; a schematic tick is 10 mil, so the writer scales a tick to
+  100 units instead of the arithmetically obvious 1000. That puts the built-in
+  DIP symbols' 100-tick pin pitch on the standard 100 mil grid the importer
+  assumes, and keeps every drawing coordinate an integer.
+- **Power flags become design ports, not parts.** OrCAD has no part for a rail:
+  a power symbol is a `CAPSYM` graphic cell placed as a page-level
+  `portImplementation`, and the net it names is declared as a port in the design
+  view's interface and referenced from nets as a bare `(portRef <name>)`. That
+  is reproduced exactly; a power flag is not emitted as an instance.
+- **Wire geometry belongs to the net.** The engine already derives which wire
+  ids belong to each net, so each net's `figure WIRE` carries exactly those
+  segments, and every pin on the net appears once in `joined`.
+- **Output is canonical, including the status block.** The design is run through
+  the same canonicalizer as `protean_export` and the timestamp is fixed by
+  default, so the same schematic produces byte-identical EDIF. That is what lets
+  `npm run verify:edif` compare the checked-in example files with the engine.
+- **A pin carries one wire.** A `LOGICSTATE` whose pin has two wires ending on it
+  loses that pin in the imported netlist (`Missing connection of pin 'OUT'`),
+  while the same pin with one wire verifies. Fan-out is therefore drawn from a
+  junction on a wire interior — a T joint, which the importer does reconstruct —
+  instead of from the pin itself.
+- **Wires may not cross a symbol body.** A branch lane routed through a
+  neighbouring symbol's rectangle is accepted at parse time but the imported
+  netlist no longer matches; lanes must run outside every body.
+
+## Models have to be carried by a second file
+
+The importer rebuilds the drawing and the connectivity, and that is all it
+rebuilds: a device created from an EDIF symbol is a plain library device. Cell
+and instance properties do not become simulator models (tried: `PRIMITIVE` and
+`MODFILE` at cell level, inside `interface`, inside `view` and on the instance),
+so there is nothing the EDIF writer can put in the sheet to make it simulate.
+
+Proteus does have a supported mechanism for assigning properties in bulk:
+`Tools > ASCII Data Import Tool`, which runs an ADI script. The ADI language
+matches components on their properties and assigns new ones — and the simulator
+reads `PRIMITIVE` from the placed component. So the bridge is two files:
+`design.edf` for the drawing and the netlist, `design.adi` for the model
+assignment. The ADI script is generated from the same design, matches by
+`DEVICE` name and hides the property so the schematic stays readable.
+
+That works because the symbol library was given the names and pin names Proteus
+uses for its own simulator primitives: `LOGICSTATE`, `LOGICPROBE`, `NOT`,
+`AND_2` … `NOR_3`, with inputs `D0`, `D1`, `D2` and output `Q`. The devices are
+named identically, so after the ADI pass the simulator resolves the built-in
+model without any user mapping. It is a name-and-shape agreement, which is why
+the symbol library changes in the same commit as the ADI writer.
+
+Vendor packages are outside that agreement. `74HC00` needs `74NAND2.MDF` and
+the `TTLHC` interface model from Labcenter's own libraries and a multi-element
+device structure the importer does not create from a flat EDIF symbol. Assigning
+that automatically would mean writing Proteus's device database, not its
+interchange format, so the bridge states the limitation instead of guessing.
+
+Verification for the little that a closed-source GUI permits: the import log
+must say `Netlist verification complete - schematic matches imported netlist.`
+with no `Missing connection` warnings, and starting the simulation must not open
+an error window. Both were checked against Proteus 9.0 SP2 on a real installation
+for the `majority` example; the truth table itself is verified by the engine's
+testbench, which runs in CI.
+
+What the EDIF pass deliberately does not claim: the parts Proteus creates are
+new library devices, and a vendor IC still needs a real model. An imported sheet
+opens, draws and netlist-verifies; a sheet built from the primitives also
+simulates after the ADI pass. Asking for a round trip first, and pretending every
+simulation came free, would have hidden the difference.
 
 ## Testing
 

@@ -243,6 +243,23 @@ test('symbols map to their default packages, non-parts to null', () => {
   for (const symbol of ['LOGICSTATE', 'LOGICPROBE', 'PWR_VCC', 'PWR_GND']) {
     assert.equal(packageForSymbol(symbol), null, symbol)
   }
+  // Digital gates are simulator primitives for the Proteus bridge; they have
+  // model pins rather than a land pattern, so they must not invent a footprint.
+  for (const symbol of [
+    'NOT',
+    'AND_2',
+    'OR_2',
+    'NAND_2',
+    'NOR_2',
+    'XOR_2',
+    'AND_3',
+    'OR_3',
+    'NAND_3',
+    'NOR_3',
+  ]) {
+    assert.equal(packageForSymbol(symbol), null, symbol)
+  }
+  assert.equal(packageForSymbol('nand_2'), null)
   // A one-pin stimulus symbol is not a physical part either.
   assert.equal(packageForSymbol('CLOCK'), null)
   assert.equal(packageForSymbol('clock'), null)

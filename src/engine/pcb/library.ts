@@ -142,6 +142,19 @@ const SYMBOL_PACKAGES: Readonly<Record<string, string | null>> = {
   '74HC138': 'DIP-16',
   '74HC161': 'DIP-16',
   '74HC595': 'DIP-16',
+  // Digital gates are simulator primitives for the Proteus bridge, not a
+  // purchasable package: their pin count is the model's pins, not a land
+  // pattern, so they never become a footprint.
+  NOT: null,
+  AND_2: null,
+  OR_2: null,
+  NAND_2: null,
+  NOR_2: null,
+  XOR_2: null,
+  AND_3: null,
+  OR_3: null,
+  NAND_3: null,
+  NOR_3: null,
   CLOCK: null,
   LOGICSTATE: null,
   LOGICPROBE: null,

@@ -31,7 +31,7 @@ async function buildDividerPcb(
 
 test('the catalogue is complete and prefixed', () => {
   const specs = createToolSpecs()
-  assert.ok(specs.length >= 40, `expected at least 40 tools, got ${specs.length}`)
+  assert.ok(specs.length >= 42, `expected at least 42 tools, got ${specs.length}`)
   for (const spec of specs) {
     assert.match(spec.name, /^protean_[a-z_]+$/)
     assert.ok(spec.description.length > 20, `${spec.name} needs a real description`)
@@ -39,11 +39,15 @@ test('the catalogue is complete and prefixed', () => {
   const names = specs.map((spec) => spec.name)
   assert.equal(new Set(names).size, names.length)
   for (const name of [
+    'protean_route_all',
+    'protean_pcb_ratsnest',
     'protean_pcb_move_footprint',
     'protean_pcb_rotate_footprint',
     'protean_pcb_route_all',
     'protean_pcb_undo',
     'protean_pcb_redo',
+    'protean_export_edif',
+    'protean_export_adi',
   ]) {
     assert.ok(names.includes(name), `missing tool ${name}`)
   }

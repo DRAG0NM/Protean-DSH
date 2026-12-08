@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.8.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version" src="https://img.shields.io/badge/version-0.10.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
@@ -179,3 +179,4 @@ MIT，見 [LICENSE](LICENSE)。第三方說明見 [THIRD_PARTY_NOTICES.md](THIRD
 - [DeepSeek Harness 儲存庫](https://github.com/deepseek-ai/deepseek-harness)
 - [第一個外掛](https://deepseek-harness.github.io/deepseek-harness/develop/basic/)
 - [封裝與安裝外掛](https://deepseek-harness.github.io/deepseek-harness/develop/basic/publish)
+

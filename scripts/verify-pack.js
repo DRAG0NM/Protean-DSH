@@ -28,8 +28,13 @@ const REQUIRED = [
   'LICENSE',
   'THIRD_PARTY_NOTICES.md',
   'README.md',
+  'README.de.md',
+  'README.fr.md',
+  'README.ja.md',
   'README.zh-CN.md',
+  'README.zh-TW.md',
   'docs/images/banner.svg',
+  'docs/images/proteus-majority.png',
 ]
 
 /** Paths that must never be packed, with a label for the report. */

@@ -16,7 +16,7 @@
 
 import type { DesignPart } from '../design.ts'
 import { getSymbol } from '../symbols.ts'
-import { and, nand, nor, not, or, xor, type LogicLevel } from './logic.ts'
+import { and, evaluateGate, nand, nor, not, or, xor, type GateKind, type LogicLevel } from './logic.ts'
 
 /** The only values a permanent driver can force onto a net. */
 export type StrongLevel = '0' | '1'
@@ -75,6 +75,17 @@ export interface FunctionDriverModel {
   evaluate: (inputs: readonly LogicLevel[]) => LogicLevel
 }
 
+/** A primitive gate whose output is a four-valued function of its inputs. */
+export interface GateDriverModel {
+  kind: 'gate'
+  /** Which gate this is. */
+  gate: GateKind
+  /** Pin the gate drives. */
+  output: string
+  /** Input pins, in a deterministic order. */
+  inputs: readonly string[]
+}
+
 /** How one output pin of a symbol gets its level. */
 export type DriverModel =
   | FixedDriverModel
@@ -82,6 +93,7 @@ export type DriverModel =
   | UnaryGateDriverModel
   | BinaryGateDriverModel
   | FunctionDriverModel
+  | GateDriverModel
 
 /** Supply pins an IC needs before its outputs mean anything. */
 export interface PowerModel {
@@ -176,6 +188,46 @@ export const PART_MODELS: Readonly<Record<string, PartModel>> = {
   LOGICSTATE: {
     symbol: 'LOGICSTATE',
     drivers: [{ kind: 'stimulus', output: '1' }],
+  },
+  NOT: {
+    symbol: 'NOT',
+    drivers: [{ kind: 'gate', gate: 'not', output: 'Q', inputs: ['D'] }],
+  },
+  AND_2: {
+    symbol: 'AND_2',
+    drivers: [{ kind: 'gate', gate: 'and', output: 'Q', inputs: ['D0', 'D1'] }],
+  },
+  OR_2: {
+    symbol: 'OR_2',
+    drivers: [{ kind: 'gate', gate: 'or', output: 'Q', inputs: ['D0', 'D1'] }],
+  },
+  NAND_2: {
+    symbol: 'NAND_2',
+    drivers: [{ kind: 'gate', gate: 'nand', output: 'Q', inputs: ['D0', 'D1'] }],
+  },
+  NOR_2: {
+    symbol: 'NOR_2',
+    drivers: [{ kind: 'gate', gate: 'nor', output: 'Q', inputs: ['D0', 'D1'] }],
+  },
+  XOR_2: {
+    symbol: 'XOR_2',
+    drivers: [{ kind: 'gate', gate: 'xor', output: 'Q', inputs: ['D0', 'D1'] }],
+  },
+  AND_3: {
+    symbol: 'AND_3',
+    drivers: [{ kind: 'gate', gate: 'and', output: 'Q', inputs: ['D0', 'D1', 'D2'] }],
+  },
+  OR_3: {
+    symbol: 'OR_3',
+    drivers: [{ kind: 'gate', gate: 'or', output: 'Q', inputs: ['D0', 'D1', 'D2'] }],
+  },
+  NAND_3: {
+    symbol: 'NAND_3',
+    drivers: [{ kind: 'gate', gate: 'nand', output: 'Q', inputs: ['D0', 'D1', 'D2'] }],
+  },
+  NOR_3: {
+    symbol: 'NOR_3',
+    drivers: [{ kind: 'gate', gate: 'nor', output: 'Q', inputs: ['D0', 'D1', 'D2'] }],
   },
   '74HC00': {
     symbol: '74HC00',
@@ -618,6 +670,7 @@ export function evaluateDriver(
   if (!powered) return 'X'
   if (driver.kind === 'not') return not(readPin(driver.input))
   if (driver.kind === 'function') return driver.evaluate(driver.inputs.map(readPin))
+  if (driver.kind === 'gate') return evaluateGate(driver.gate, driver.inputs.map(readPin))
   return BINARY_GATES[driver.kind](readPin(driver.inputs[0]), readPin(driver.inputs[1]))
 }
 

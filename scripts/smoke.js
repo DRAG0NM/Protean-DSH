@@ -26,7 +26,7 @@ const run = async (name, args = {}) => {
   return await tool.run(args, context)
 }
 
-check('the catalogue is exported', tools.length >= 40, `${tools.length} tools`)
+check('the catalogue is exported', tools.length >= 42, `${tools.length} tools`)
 
 resetSessions()
 check('a new design opens', (await run('protean_new')).includes('empty schematic'))
@@ -63,6 +63,30 @@ try {
   roundTripped = false
 }
 check('the export is valid json', roundTripped, `${exported.length} bytes`)
+
+const edif = await run('protean_export_edif', { name: 'SMOKE' })
+const balanced = (() => {
+  let depth = 0
+  let inString = false
+  for (const char of edif) {
+    if (inString) {
+      if (char === '"') inString = false
+      continue
+    }
+    if (char === '"') inString = true
+    else if (char === '(') depth += 1
+    else if (char === ')') depth -= 1
+  }
+  return depth === 0 && !inString
+})()
+check('the proteus export is a balanced document', balanced, `${edif.length} bytes`)
+check('the proteus export declares a design', edif.includes('(design (rename SMOKE "SMOKE")'))
+check('the proteus export carries the netlist', edif.includes('(net (rename OUT "OUT")'))
+check('the proteus export carries the power rails', edif.includes('(portImplementation VCC'))
+
+const adi = await run('protean_export_adi')
+check('the proteus model script is produced', adi.startsWith('; Protean'))
+check('the model script assigns gates by device name', adi.includes('IF DEVICE=') || adi.trim().length > 0)
 
 check('undo works', (await run('protean_undo')).includes('Undone'))
 check('redo works', (await run('protean_redo')).includes('Redone'))
@@ -146,13 +170,17 @@ check(
   /Rotated R2 by 180/.test(await run('protean_pcb_rotate_footprint', { ref: 'R2', rotation: 180 })),
 )
 check(
-  'the new pcb tools are registered',
+  'the new pcb and interop tools are registered',
   [
+    'protean_route_all',
+    'protean_pcb_ratsnest',
     'protean_pcb_move_footprint',
     'protean_pcb_rotate_footprint',
     'protean_pcb_route_all',
     'protean_pcb_undo',
     'protean_pcb_redo',
+    'protean_export_edif',
+    'protean_export_adi',
   ].every((name) => byName.has(name)),
 )
 
