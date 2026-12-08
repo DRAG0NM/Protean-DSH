@@ -171,6 +171,39 @@ test('footprintFor copies the package geometry for two-pin parts', () => {
     { x: 3, y: 0 },
   ])
   for (const pad of footprint.pads) assert.deepEqual(pad.size, { w: 3, h: 4 })
+  // A surface-mount footprint must not gain a hole from the field existing.
+  for (const pad of footprint.pads) {
+    assert.equal(Object.hasOwn(pad, 'throughHole'), false)
+    assert.equal(Object.hasOwn(pad, 'drill'), false)
+  }
+})
+
+test('through-hole packages declare a legal drill, surface-mount ones do not', () => {
+  for (const name of ['DIP-8', 'DIP-14', 'DIP-16', 'THT-2', 'TO-92']) {
+    for (const pad of getPackage(name).pads) {
+      assert.equal(pad.throughHole, true, `${name} pad must be through hole`)
+      assert.equal(pad.drill, 4, `${name} pad must carry the 40 mil drill`)
+    }
+  }
+  // 40 mil is above the default 30 mil minimum, so no library part violates DRC.
+  assert.ok((getPackage('DIP-8').pads[0]?.drill ?? 0) > 3)
+  for (const name of ['0603', '0805', 'SOIC-8', 'SOT-23']) {
+    for (const pad of getPackage(name).pads) {
+      assert.equal(Object.hasOwn(pad, 'throughHole'), false, `${name} must stay SMD`)
+      assert.equal(Object.hasOwn(pad, 'drill'), false, `${name} must stay SMD`)
+    }
+  }
+})
+
+test('footprintFor copies through-hole fields onto the pads', () => {
+  const dip = footprintFor('DIP-8', 'U1', { x: 0, y: 0 }, ['1', '2', '3', '4', '8', '7', '6', '5'])
+  for (const pad of dip.pads) {
+    assert.equal(pad.throughHole, true)
+    assert.equal(pad.drill, 4)
+  }
+  const tht = footprintFor('THT-2', 'SW1', { x: 0, y: 0 }, ['1', '2'])
+  assert.deepEqual(tht.pads.map((pad) => pad.throughHole), [true, true])
+  assert.deepEqual(tht.pads.map((pad) => pad.drill), [4, 4])
 })
 
 test('a pad count that does not match the pins throws a clear error', () => {
@@ -198,12 +231,24 @@ test('symbols map to their default packages, non-parts to null', () => {
   assert.equal(packageForSymbol('SW_PUSH'), 'THT-2')
   assert.equal(packageForSymbol('NE555'), 'DIP-8')
   assert.equal(packageForSymbol('74HC00'), 'DIP-14')
+  assert.equal(packageForSymbol('74HC02'), 'DIP-14')
+  assert.equal(packageForSymbol('74HC04'), 'DIP-14')
+  assert.equal(packageForSymbol('74HC08'), 'DIP-14')
+  assert.equal(packageForSymbol('74HC32'), 'DIP-14')
   assert.equal(packageForSymbol('74HC74'), 'DIP-14')
+  assert.equal(packageForSymbol('74HC86'), 'DIP-14')
+  assert.equal(packageForSymbol('74HC138'), 'DIP-16')
+  assert.equal(packageForSymbol('74HC161'), 'DIP-16')
+  assert.equal(packageForSymbol('74HC595'), 'DIP-16')
   for (const symbol of ['LOGICSTATE', 'LOGICPROBE', 'PWR_VCC', 'PWR_GND']) {
     assert.equal(packageForSymbol(symbol), null, symbol)
   }
   // A one-pin stimulus symbol is not a physical part either.
   assert.equal(packageForSymbol('CLOCK'), null)
+  assert.equal(packageForSymbol('clock'), null)
+  assert.equal(packageForSymbol('r'), '0603')
+  assert.equal(packageForSymbol('led'), '0603')
+  assert.equal(packageForSymbol('ne555'), 'DIP-8')
   assert.equal(packageForSymbol('NOT_A_SYMBOL'), null)
 })
 

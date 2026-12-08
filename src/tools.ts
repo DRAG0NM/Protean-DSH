@@ -48,6 +48,7 @@ import {
   type Mirror,
 } from './engine/index.ts'
 import {
+  analyzePcbConnectivity,
   autoPlace,
   checkPcb,
   diffDesigns,
@@ -57,17 +58,21 @@ import {
   formatSimulation,
   formatTestbench,
   listPackages,
+  moveFootprint,
   parsePcb,
   parseTestbench,
   pcbFromDesign,
   renderPcbSvg,
   reviewDesign,
+  rotateFootprint,
   routeAll,
+  routeAllPcb,
   routePcbConnection,
   runTestbench,
   serializePcb,
   simulate,
   simulateClocked,
+  type Connection,
   type PcbDesign,
   type PcbIssue,
 } from './engine/index.ts'
@@ -91,8 +96,8 @@ interface SessionState {
   journal: Journal
   /** Label of the design as the user last saw it. */
   title: string
-  /** The PCB built from this design, when one has been created. */
-  pcb: PcbDesign | null
+  /** The PCB built from this design, with its own undo history. */
+  pcbJournal: Journal<PcbDesign> | null
 }
 
 const sessions = new Map<string, SessionState>()
@@ -110,12 +115,16 @@ function requireState(context: ToolContext): SessionState {
   return state
 }
 
-function requirePcb(context: ToolContext): PcbDesign {
+function requirePcbJournal(context: ToolContext): Journal<PcbDesign> {
   const state = requireState(context)
-  if (state.pcb === null) {
+  if (state.pcbJournal === null) {
     throw new Error('no PCB is open in this session; call protean_pcb_from_design first')
   }
-  return state.pcb
+  return state.pcbJournal
+}
+
+function requirePcb(context: ToolContext): PcbDesign {
+  return requirePcbJournal(context).current()
 }
 
 function putState(context: ToolContext, state: SessionState): void {
@@ -168,6 +177,18 @@ function describeHistory(state: SessionState): string {
   return `${undo}; ${redo}`
 }
 
+function describePcbHistory(journal: Journal<PcbDesign>): string {
+  const undo = journal.canUndo() ? `undo available: ${journal.nextUndoLabel()}` : 'nothing to undo'
+  const redo = journal.canRedo() ? 'redo available' : 'nothing to redo'
+  return `PCB ${undo}; ${redo}`
+}
+
+/** One line of PCB counts, shared by the status and edit tools. */
+function describePcb(pcb: PcbDesign): string {
+  const pads = pcb.footprints.reduce((sum, footprint) => sum + footprint.pads.length, 0)
+  return `${pcb.footprints.length} footprint(s), ${pads} pad(s), ${pcb.tracks.length} track(s), ${pcb.vias.length} via(s)`
+}
+
 function statusLine(state: SessionState): string {
   return `${formatDesign(state.journal.current())}. ${describeHistory(state)}.`
 }
@@ -202,6 +223,29 @@ function parsePackagesArgument(args: Record<string, unknown>): Record<string, st
   return packages
 }
 
+/** Parse the `nets` argument: a JSON array of net names to route. */
+function parseNetsArgument(args: Record<string, unknown>): string[] | undefined {
+  const text = optionalString(args, 'nets')
+  if (text === undefined) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error('the nets argument must be JSON text such as ["GND", "VCC"]')
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error('the nets argument must be a JSON array of net names')
+  }
+  const nets: string[] = []
+  for (const entry of parsed) {
+    if (typeof entry !== 'string' || entry.length === 0) {
+      throw new Error('every entry in the nets argument must be a non-empty net name')
+    }
+    nets.push(entry)
+  }
+  return nets
+}
+
 /** Parse the `states` argument shared by the simulation tools. */
 function parseStatesArgument(args: Record<string, unknown>): Record<string, '0' | '1'> | undefined {
   const text = optionalString(args, 'states')
@@ -224,6 +268,46 @@ function parseStatesArgument(args: Record<string, unknown>): Record<string, '0' 
     states[ref] = level
   }
   return states
+}
+
+/** Parse the `connections` argument for batch schematic routing. */
+function parseConnectionsArgument(args: Record<string, unknown>): Connection[] {
+  const text = requireString(args, 'connections')
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error(
+      'the connections argument must be JSON text such as [{"from":{"ref":"R1","pin":"2"},"to":{"ref":"R2","pin":"1"}}]',
+    )
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error('the connections argument must be a JSON array of {from, to} objects')
+  }
+  const readPinRef = (raw: unknown, label: string): { ref: string; pin: string } => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error(`${label} must be an object with ref and pin`)
+    }
+    const obj = raw as Record<string, unknown>
+    if (typeof obj.ref !== 'string' || obj.ref.length === 0) {
+      throw new Error(`${label}.ref must be a non-empty string`)
+    }
+    const pin = typeof obj.pin === 'number' ? String(obj.pin) : obj.pin
+    if (typeof pin !== 'string' || pin.length === 0) {
+      throw new Error(`${label}.pin must be a non-empty string or number`)
+    }
+    return { ref: obj.ref, pin }
+  }
+  return parsed.map((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new Error(`connections[${index}] must be an object with from and to`)
+    }
+    const item = entry as Record<string, unknown>
+    return {
+      from: readPinRef(item.from, `connections[${index}].from`),
+      to: readPinRef(item.to, `connections[${index}].to`),
+    }
+  })
 }
 
 /** Build the tool catalogue. */
@@ -270,7 +354,7 @@ export function createToolSpecs(): ToolSpec[] {
             ...(height === undefined ? {} : { height }),
           },
         })
-        const state: SessionState = { journal: createJournal(design), title: 'untitled', pcb: null }
+        const state: SessionState = { journal: createJournal(design), title: 'untitled', pcbJournal: null }
         putState(context, state)
         return `Started an empty schematic. ${statusLine(state)}`
       },
@@ -587,7 +671,7 @@ export function createToolSpecs(): ToolSpec[] {
     {
       name: 'protean_simulate_clocked',
       description:
-        'Step the schematic through clock cycles and record a waveform: one row per clock period, one column per net. Use it for a circuit with a CLOCK or a 74HC74; protean_simulate answers a single combinational state instead.',
+        'Step the schematic through clock cycles and record a waveform: one row per clock period, one column per net. Use it for a circuit whose behaviour is edge-triggered, such as a flip-flop or a counter; protean_simulate answers a single combinational state instead.',
       parameters: {
         cycles: { type: 'number', description: 'How many clock cycles to record. Default 8, at most 1000.' },
         states: {
@@ -706,6 +790,65 @@ export function createToolSpecs(): ToolSpec[] {
       },
     },
     {
+      name: 'protean_route_all',
+      description:
+        'Route a batch of pin-to-pin connections in one call with the obstacle-avoiding orthogonal router, keeping clear of symbol bodies.',
+      parameters: {
+        connections: {
+          type: 'string',
+          required: true,
+          description:
+            'JSON array of {from: {ref, pin}, to: {ref, pin}} pairs, for example [{"from":{"ref":"R1","pin":"2"},"to":{"ref":"R2","pin":"1"}}].',
+        },
+        grid: { type: 'number', description: 'Router lattice pitch in ticks. Default 10.' },
+        turnCost: { type: 'number', description: 'Extra cost of a bend, in ticks; higher values prefer fewer corners.' },
+        avoidBodies: { type: 'boolean', description: 'Avoid symbol bodies as obstacles. Default true.' },
+        margin: { type: 'number', description: 'Extra search area beyond the terminals, in ticks. Default 20 lattice steps.' },
+        maxNodes: { type: 'number', description: 'Upper bound on the router lattice nodes; raise it for a long detour. Default 250000.' },
+        stopOnFailure: {
+          type: 'boolean',
+          description: 'Abort without committing any wires if any connection is unreachable. Default false.',
+        },
+      },
+      run(args, context) {
+        const state = requireState(context)
+        const connections = parseConnectionsArgument(args)
+        const grid = optionalNumber(args, 'grid')
+        const turnCost = optionalNumber(args, 'turnCost')
+        const avoidBodies = optionalBoolean(args, 'avoidBodies')
+        const margin = optionalNumber(args, 'margin')
+        const maxNodes = optionalNumber(args, 'maxNodes')
+        const stopOnFailure = optionalBoolean(args, 'stopOnFailure') ?? false
+        if (connections.length === 0) {
+          return `No connections to route. ${statusLine(state)}`
+        }
+        const routed = routeAll(state.journal.current(), connections, {
+          ...(grid === undefined ? {} : { grid }),
+          ...(turnCost === undefined ? {} : { turnCost }),
+          ...(avoidBodies === undefined ? {} : { avoidBodies }),
+          ...(margin === undefined ? {} : { margin }),
+          ...(maxNodes === undefined ? {} : { maxNodes }),
+        })
+        const failedList = routed.failed.map(
+          (entry) => `${entry.connection.from.ref}.${String(entry.connection.from.pin)} -> ${entry.connection.to.ref}.${String(entry.connection.to.pin)}`,
+        )
+        if (stopOnFailure && failedList.length > 0) {
+          throw new DesignError(`could not route ${failedList.join(', ')}`)
+        }
+        const segments = routed.wires.length
+        if (segments > 0) {
+          state.journal.apply(`route ${connections.length} connection(s)`, (current) => ({
+            ...current,
+            wires: [...current.wires, ...routed.wires],
+          }))
+        }
+        const succeeded = connections.length - failedList.length
+        const failureNote =
+          failedList.length > 0 ? ` Failed (${failedList.length}): ${failedList.join(', ')}.` : ''
+        return `Routed ${succeeded}/${connections.length} connection(s) with ${segments} segment(s).${failureNote} ${statusLine(state)}`
+      },
+    },
+    {
       name: 'protean_pcb_check',
       description:
         'Validate a PCB document and run its design rule check: copper clearance, shorts on one layer, track width, via drill, tracks that leave the board, and dangling track ends. The document is passed as JSON text.',
@@ -791,7 +934,7 @@ export function createToolSpecs(): ToolSpec[] {
                 },
               }),
         })
-        state.pcb = result.pcb
+        state.pcbJournal = createJournal(result.pcb)
         const pads = result.pcb.footprints.reduce((sum, footprint) => sum + footprint.pads.length, 0)
         const notes: string[] = []
         if (result.skipped.length > 0) notes.push(`skipped ${result.skipped.join(', ')}`)
@@ -802,31 +945,104 @@ export function createToolSpecs(): ToolSpec[] {
     {
       name: 'protean_pcb_status',
       description:
-        'Report the PCB built in this session: board size, footprint, pad, track and via counts, plus a one-line design rule check summary.',
+        'Report the PCB built in this session: board size, footprint, pad, track and via counts, a one-line design rule check summary, the connectivity status, and whether PCB undo or redo is available.',
       parameters: {},
       run(_args, context) {
-        const pcb = requirePcb(context)
-        const pads = pcb.footprints.reduce((sum, footprint) => sum + footprint.pads.length, 0)
+        const journal = requirePcbJournal(context)
+        const pcb = journal.current()
         const check = checkPcb(pcb)
-        return `${pcb.footprints.length} footprint(s), ${pads} pad(s), ${pcb.tracks.length} track(s), ${pcb.vias.length} via(s) on a ${pcb.board.width / 100} x ${pcb.board.height / 100} in board; ${check.summary.errors} error(s), ${check.summary.warnings} warning(s).`
+        const conn = analyzePcbConnectivity(pcb)
+        const connectivity =
+          conn.unroutedCount === 0
+            ? `0 unrouted flywire(s); ${conn.nets} multi-pad net(s) fully connected`
+            : `${conn.unroutedCount} unrouted flywire(s); ${conn.nets - conn.routedNets} of ${conn.nets} multi-pad net(s) incomplete, run protean_pcb_ratsnest for the list`
+        return `${describePcb(pcb)} on a ${pcb.board.width / 100} x ${pcb.board.height / 100} in board; ${check.summary.errors} error(s), ${check.summary.warnings} warning(s); ${connectivity}. ${describePcbHistory(journal)}.`
+      },
+    },
+    {
+      name: 'protean_pcb_ratsnest',
+      description:
+        'Report the electrical connectivity of a PCB document: how many multi-pad nets it has, how many are fully connected, and one flywire per remaining unconnected pad pair, in deterministic net and pad order. The document is passed as JSON text.',
+      parameters: {
+        pcb: { type: 'string', description: 'The PCB document as JSON text; omit to inspect the PCB built in this session.' },
+      },
+      run(args, context) {
+        const text = optionalString(args, 'pcb')
+        const pcb = text === undefined ? requirePcb(context) : parsePcb(text)
+        const conn = analyzePcbConnectivity(pcb)
+        const head = `${conn.nets} multi-pad net(s); ${conn.routedNets} fully connected; ${conn.unroutedCount} unrouted flywire(s)`
+        if (conn.unroutedCount === 0) {
+          return `${head}\n0 unrouted flywire(s); every multi-pad net is fully connected`
+        }
+        const lines = [head]
+        for (const flywire of conn.unrouted) {
+          lines.push(
+            `${flywire.net} ${flywire.from.ref}.${flywire.from.pad} -> ${flywire.to.ref}.${flywire.to.pad} ${flywire.distance} tick(s)`,
+          )
+        }
+        return lines.join('\n')
+      },
+    },
+    {
+      name: 'protean_pcb_move_footprint',
+      description:
+        'Move one footprint to an absolute board position, keeping its pads where they are relative to its origin. Copper already routed to the old position is left behind, so re-route after a move.',
+      parameters: {
+        ref: { type: 'string', required: true, description: 'Reference designator of the footprint to move.' },
+        x: { type: 'number', required: true, description: 'New footprint origin x in ticks.' },
+        y: { type: 'number', required: true, description: 'New footprint origin y in ticks.' },
+      },
+      run(args, context) {
+        const journal = requirePcbJournal(context)
+        const ref = requireString(args, 'ref')
+        const at = pointFrom(args)
+        const pcb = journal.apply(`move ${ref}`, (current) => moveFootprint(current, ref, at))
+        return `Moved ${ref} to ${at.x},${at.y}. ${describePcb(pcb)}. ${describePcbHistory(journal)}.`
+      },
+    },
+    {
+      name: 'protean_pcb_rotate_footprint',
+      description:
+        'Rotate one footprint clockwise about its own origin by 90, 180 or 270 degrees. Pad offsets and rectangular pad sizes turn with it, so the copper shape stays correct; already-routed tracks do not follow.',
+      parameters: {
+        ref: { type: 'string', required: true, description: 'Reference designator of the footprint to rotate.' },
+        rotation: {
+          type: 'integer',
+          required: true,
+          enum: [90, 180, 270],
+          description: 'Clockwise turn in degrees.',
+        },
+      },
+      run(args, context) {
+        const journal = requirePcbJournal(context)
+        const ref = requireString(args, 'ref')
+        const rotation = requireNumber(args, 'rotation')
+        const pcb = journal.apply(`rotate ${ref}`, (current) => rotateFootprint(current, ref, rotation))
+        return `Rotated ${ref} by ${rotation} degrees. ${describePcb(pcb)}. ${describePcbHistory(journal)}.`
       },
     },
     {
       name: 'protean_pcb_route',
       description:
-        'Route one pad-to-pad connection on the PCB built in this session, with an obstacle-avoiding orthogonal router that keeps clear of copper on other nets on the same layer.',
+        'Route one pad-to-pad connection on the PCB built in this session, with an obstacle-avoiding orthogonal router that keeps clear of copper on other nets on the same layer. With allowVias it may change layers through a via when the direct layer is blocked.',
       parameters: {
         fromRef: { type: 'string', required: true, description: 'Reference designator of the footprint to start from.' },
         fromPad: { type: 'string', required: true, description: 'Pad id on that footprint.' },
         toRef: { type: 'string', required: true, description: 'Reference designator of the footprint to reach.' },
         toPad: { type: 'string', required: true, description: 'Pad id on that footprint.' },
-        layer: { type: 'string', enum: ['top', 'bottom'], description: 'Copper layer; top by default.' },
+        layer: { type: 'string', enum: ['top', 'bottom'], description: 'Copper layer; top by default. Ignored when allowVias routes from the pads\' own layers.' },
         width: { type: 'number', description: 'Track width in ticks. Default 2.' },
         clearance: { type: 'number', description: 'Keep-out distance from other nets, in ticks.' },
+        allowVias: {
+          type: 'boolean',
+          description: 'Allow a layer change through a via and reuse a same-net via at the same point. Off by default.',
+        },
+        viaDrill: { type: 'number', description: 'Finished via drill diameter in ticks. Defaults to the design rule minimum (3).' },
+        viaPad: { type: 'number', description: 'Via copper diameter in ticks. Default 6, raised when the drill needs more.' },
+        viaCost: { type: 'number', description: 'Extra router cost of placing a via, in ticks. Default 250.' },
       },
       run(args, context) {
-        const state = requireState(context)
-        const pcb = requirePcb(context)
+        const journal = requirePcbJournal(context)
         const fromRef = requireString(args, 'fromRef')
         const fromPad = requireString(args, 'fromPad')
         const toRef = requireString(args, 'toRef')
@@ -834,23 +1050,121 @@ export function createToolSpecs(): ToolSpec[] {
         const layer = optionalString(args, 'layer')
         const width = optionalNumber(args, 'width')
         const clearance = optionalNumber(args, 'clearance')
-        const result = routePcbConnection(
-          pcb,
-          { ref: fromRef, pad: fromPad },
-          { ref: toRef, pad: toPad },
-          {
-            ...(layer === 'bottom' ? { layer: 'bottom' as const } : {}),
-            ...(width === undefined ? {} : { width }),
-            ...(clearance === undefined ? {} : { clearance }),
-          },
-        )
-        if (result.failed) {
-          throw new Error(
-            `could not route ${fromRef}.${fromPad} to ${toRef}.${toPad}: ${result.reason ?? 'unreachable'}`,
+        const allowVias = optionalBoolean(args, 'allowVias')
+        const viaDrill = optionalNumber(args, 'viaDrill')
+        const viaPad = optionalNumber(args, 'viaPad')
+        const viaCost = optionalNumber(args, 'viaCost')
+        let tracks = 0
+        let vias = 0
+        const pcb = journal.apply(`route ${fromRef}.${fromPad} to ${toRef}.${toPad}`, (current) => {
+          const result = routePcbConnection(
+            current,
+            { ref: fromRef, pad: fromPad },
+            { ref: toRef, pad: toPad },
+            {
+              ...(layer === 'bottom' ? { layer: 'bottom' as const } : {}),
+              ...(width === undefined ? {} : { width }),
+              ...(clearance === undefined ? {} : { clearance }),
+              ...(allowVias === undefined ? {} : { allowVias }),
+              ...(viaDrill === undefined ? {} : { viaDrill }),
+              ...(viaPad === undefined ? {} : { viaPad }),
+              ...(viaCost === undefined ? {} : { viaCost }),
+            },
           )
+          if (result.failed) {
+            throw new Error(
+              `could not route ${fromRef}.${fromPad} to ${toRef}.${toPad}: ${result.reason ?? 'unreachable'}`,
+            )
+          }
+          tracks = result.tracks.length
+          vias = result.vias.length
+          return result.pcb
+        })
+        return `Routed ${fromRef}.${fromPad} to ${toRef}.${toPad} with ${tracks} track segment(s) and ${vias} via(s). ${describePcb(pcb)}. ${describePcbHistory(journal)}.`
+      },
+    },
+    {
+      name: 'protean_pcb_route_all',
+      description:
+        'Route every pad of the selected nets on the PCB built in this session, following a minimum spanning tree per net and avoiding copper on other nets. With allowVias it may change layers through vias; failed edges are reported and, with stopOnFailure, the board is left untouched.',
+      parameters: {
+        nets: {
+          type: 'string',
+          description:
+            'JSON array of net names to route, for example ["GND", "VCC"]. Omit to route every net that has at least two pads.',
+        },
+        layer: { type: 'string', enum: ['top', 'bottom'], description: 'Copper layer for single-layer routing; top by default. Ignored when allowVias routes from the pads\' own layers.' },
+        width: { type: 'number', description: 'Track width in ticks. Default 2.' },
+        clearance: { type: 'number', description: 'Keep-out distance from other nets, in ticks.' },
+        allowVias: { type: 'boolean', description: 'Allow vias and reuse a same-net via at the same point. Off by default.' },
+        viaDrill: { type: 'number', description: 'Finished via drill diameter in ticks. Defaults to the design rule minimum (3).' },
+        viaPad: { type: 'number', description: 'Via copper diameter in ticks. Default 6, raised when the drill needs more.' },
+        viaCost: { type: 'number', description: 'Extra router cost of placing a via, in ticks. Default 250.' },
+        stopOnFailure: {
+          type: 'boolean',
+          description: 'Abort without committing any copper when any edge cannot be routed. Default false.',
+        },
+      },
+      run(args, context) {
+        const journal = requirePcbJournal(context)
+        const nets = parseNetsArgument(args)
+        const layer = optionalString(args, 'layer')
+        const width = optionalNumber(args, 'width')
+        const clearance = optionalNumber(args, 'clearance')
+        const allowVias = optionalBoolean(args, 'allowVias')
+        const viaDrill = optionalNumber(args, 'viaDrill')
+        const viaPad = optionalNumber(args, 'viaPad')
+        const viaCost = optionalNumber(args, 'viaCost')
+        const stopOnFailure = optionalBoolean(args, 'stopOnFailure') ?? false
+        const result = routeAllPcb(journal.current(), {
+          ...(nets === undefined ? {} : { nets }),
+          ...(layer === 'bottom' ? { layer: 'bottom' as const } : {}),
+          ...(width === undefined ? {} : { width }),
+          ...(clearance === undefined ? {} : { clearance }),
+          ...(allowVias === undefined ? {} : { allowVias }),
+          ...(viaDrill === undefined ? {} : { viaDrill }),
+          ...(viaPad === undefined ? {} : { viaPad }),
+          ...(viaCost === undefined ? {} : { viaCost }),
+          stopOnFailure,
+        })
+        const failedList = result.failed.map(
+          (entry) =>
+            `${entry.net} ${entry.from.ref}.${entry.from.pad} -> ${entry.to.ref}.${entry.to.pad} (${entry.reason})`,
+        )
+        if (stopOnFailure && failedList.length > 0) {
+          throw new DesignError(`could not route ${failedList.join(', ')}; the board was left unchanged`)
         }
-        state.pcb = result.pcb
-        return `Routed ${fromRef}.${fromPad} to ${toRef}.${toPad} with ${result.tracks.length} track segment(s). ${result.pcb.tracks.length} track(s) on the board.`
+        const total = result.routed + result.failed.length
+        const pcb =
+          result.tracks.length > 0 || result.vias.length > 0
+            ? journal.apply(`route PCB net(s)`, () => result.pcb)
+            : journal.current()
+        if (total === 0) {
+          return `No net has at least two pads to route. ${describePcb(pcb)}. ${describePcbHistory(journal)}.`
+        }
+        const failureNote =
+          failedList.length > 0 ? ` Failed (${failedList.length}): ${failedList.join(', ')}.` : ''
+        return `Routed ${result.routed}/${total} spanning edge(s) with ${result.tracks.length} new track segment(s) and ${result.vias.length} new via(s).${failureNote} ${describePcb(pcb)}. ${describePcbHistory(journal)}.`
+      },
+    },
+    {
+      name: 'protean_pcb_undo',
+      description: 'Step the PCB built in this session back one edit, without touching the schematic history.',
+      parameters: {},
+      run(_args, context) {
+        const journal = requirePcbJournal(context)
+        if (!journal.undo()) return 'There is nothing to undo on the PCB.'
+        return `Undid the last PCB edit. ${describePcb(journal.current())}. ${describePcbHistory(journal)}.`
+      },
+    },
+    {
+      name: 'protean_pcb_redo',
+      description: 'Step the PCB built in this session forward one undone edit, without touching the schematic history.',
+      parameters: {},
+      run(_args, context) {
+        const journal = requirePcbJournal(context)
+        if (!journal.redo()) return 'There is nothing to redo on the PCB.'
+        return `Redid the last undone PCB edit. ${describePcb(journal.current())}. ${describePcbHistory(journal)}.`
       },
     },
     {
@@ -922,7 +1236,7 @@ export function createToolSpecs(): ToolSpec[] {
       },
       run(args, context) {
         const design = parseDesign(requireString(args, 'design'))
-        const state: SessionState = { journal: createJournal(design), title: 'imported', pcb: null }
+        const state: SessionState = { journal: createJournal(design), title: 'imported', pcbJournal: null }
         putState(context, state)
         return `Imported a design. ${statusLine(state)}`
       },

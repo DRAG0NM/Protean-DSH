@@ -13,15 +13,40 @@ function harness(): (name: string, args?: Record<string, unknown>) => Promise<st
   }
 }
 
+/** Put a two-resistor divider on a PCB, ready for footprint and routing edits. */
+async function buildDividerPcb(
+  run: (name: string, args?: Record<string, unknown>) => Promise<string>,
+): Promise<void> {
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'PWR_VCC', x: 100, y: 100 })
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 140, ref: 'R1', value: '10k' })
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 220, ref: 'R2', value: '22k' })
+  await run('protean_add_part', { symbol: 'PWR_GND', x: 100, y: 280 })
+  await run('protean_connect', { fromRef: '#PWR1', fromPin: '1', toRef: 'R1', toPin: '1' })
+  await run('protean_connect', { fromRef: 'R1', fromPin: '2', toRef: 'R2', toPin: '1' })
+  await run('protean_connect', { fromRef: 'R2', fromPin: '2', toRef: '#PWR2', toPin: '1' })
+  await run('protean_label', { net: 'OUT', x: 100, y: 160 })
+  await run('protean_pcb_from_design')
+}
+
 test('the catalogue is complete and prefixed', () => {
   const specs = createToolSpecs()
-  assert.ok(specs.length >= 33, `expected at least 33 tools, got ${specs.length}`)
+  assert.ok(specs.length >= 40, `expected at least 40 tools, got ${specs.length}`)
   for (const spec of specs) {
     assert.match(spec.name, /^protean_[a-z_]+$/)
     assert.ok(spec.description.length > 20, `${spec.name} needs a real description`)
   }
   const names = specs.map((spec) => spec.name)
   assert.equal(new Set(names).size, names.length)
+  for (const name of [
+    'protean_pcb_move_footprint',
+    'protean_pcb_rotate_footprint',
+    'protean_pcb_route_all',
+    'protean_pcb_undo',
+    'protean_pcb_redo',
+  ]) {
+    assert.ok(names.includes(name), `missing tool ${name}`)
+  }
 })
 
 test('the library lists the built-in symbols', async () => {
@@ -285,6 +310,172 @@ test('a pcb tool without a board explains what to do', async () => {
   const run = harness()
   await run('protean_new')
   await assert.rejects(() => run('protean_pcb_status'), /protean_pcb_from_design/)
+  await assert.rejects(() => run('protean_pcb_undo'), /protean_pcb_from_design/)
+})
+
+test('pcb footprints move with their own undo history', async () => {
+  resetSessions()
+  const run = harness()
+  await buildDividerPcb(run)
+  const schematicBefore = await run('protean_status')
+  const before = await run('protean_pcb_export')
+  assert.match(await run('protean_pcb_status'), /PCB nothing to undo/)
+
+  assert.match(await run('protean_pcb_move_footprint', { ref: 'R1', x: 300, y: 300 }), /Moved R1 to 300,300/)
+  const movedText = await run('protean_pcb_export')
+  const moved = JSON.parse(movedText) as {
+    footprints: Array<{ ref: string; at: { x: number; y: number } }>
+  }
+  assert.deepEqual(moved.footprints.find((entry) => entry.ref === 'R1')?.at, { x: 300, y: 300 })
+  // The PCB journal is separate from the schematic journal.
+  assert.equal(await run('protean_status'), schematicBefore)
+  assert.match(await run('protean_pcb_status'), /PCB undo available: move R1; nothing to redo/)
+
+  assert.match(await run('protean_pcb_undo'), /Undid the last PCB edit/)
+  assert.equal(await run('protean_pcb_export'), before)
+  assert.match(await run('protean_pcb_status'), /PCB nothing to undo; redo available/)
+
+  assert.match(await run('protean_pcb_redo'), /Redid the last undone PCB edit/)
+  assert.equal(await run('protean_pcb_export'), movedText)
+})
+
+test('pcb footprints rotate about their origin and keep pad geometry', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'R', x: 100, y: 100, ref: 'R1', value: '1k' })
+  await run('protean_pcb_from_design', { packages: '{"R1":"0805"}' })
+  const original = JSON.parse(await run('protean_pcb_export')) as {
+    footprints: Array<{ ref: string; pads: Array<{ at: { x: number; y: number }; size: { w: number; h: number } }> }>
+  }
+  const originalPads = original.footprints.find((entry) => entry.ref === 'R1')?.pads ?? []
+  assert.deepEqual(originalPads[0]?.at, { x: -4, y: 0 })
+
+  assert.match(await run('protean_pcb_rotate_footprint', { ref: 'R1', rotation: 90 }), /Rotated R1 by 90 degrees/)
+  const turned = JSON.parse(await run('protean_pcb_export')) as typeof original
+  const pads = turned.footprints.find((entry) => entry.ref === 'R1')?.pads ?? []
+  assert.deepEqual(pads[0]?.at, { x: 0, y: -4 })
+  assert.deepEqual(pads[0]?.size, { w: 5, h: 4 })
+  assert.deepEqual(pads[1]?.at, { x: 0, y: 4 })
+
+  // Three more quarter turns return the copper to where it started.
+  await run('protean_pcb_rotate_footprint', { ref: 'R1', rotation: 90 })
+  await run('protean_pcb_rotate_footprint', { ref: 'R1', rotation: 90 })
+  await run('protean_pcb_rotate_footprint', { ref: 'R1', rotation: 90 })
+  const full = JSON.parse(await run('protean_pcb_export')) as typeof original
+  assert.deepEqual(full.footprints.find((entry) => entry.ref === 'R1')?.pads, originalPads)
+
+  await assert.rejects(
+    () => run('protean_pcb_rotate_footprint', { ref: 'R9', rotation: 90 }),
+    /no footprint with reference/,
+  )
+})
+
+test('pcb routing records its history and reports via counts', async () => {
+  resetSessions()
+  const run = harness()
+  await buildDividerPcb(run)
+  const routed = await run('protean_pcb_route', {
+    fromRef: 'R1',
+    fromPad: '2',
+    toRef: 'R2',
+    toPad: '1',
+    allowVias: true,
+  })
+  assert.match(routed, /with [1-9]\d* track segment\(s\) and 0 via\(s\)/)
+  assert.match(await run('protean_pcb_status'), /PCB undo available: route R1\.2 to R2\.1/)
+  const withTrack = JSON.parse(await run('protean_pcb_export')) as { tracks: unknown[] }
+  assert.ok(withTrack.tracks.length >= 1)
+
+  assert.match(await run('protean_pcb_undo'), /Undid the last PCB edit/)
+  assert.equal((JSON.parse(await run('protean_pcb_export')) as { tracks: unknown[] }).tracks.length, 0)
+  assert.match(await run('protean_pcb_redo'), /Redid the last undone PCB edit/)
+})
+
+test('pcb route-all spans a net, and rejects a bad net list', async () => {
+  resetSessions()
+  const run = harness()
+  await buildDividerPcb(run)
+
+  const summary = await run('protean_pcb_route_all', { nets: '["OUT"]' })
+  assert.match(summary, /Routed 1\/1 spanning edge\(s\)/)
+  assert.match(summary, /new track segment\(s\)/)
+  const board = JSON.parse(await run('protean_pcb_export')) as { tracks: Array<{ net?: string }> }
+  assert.ok(board.tracks.length >= 1)
+  assert.ok(board.tracks.every((track) => track.net === 'OUT'))
+
+  assert.match(await run('protean_pcb_route_all', { nets: '["NOPE"]' }), /No net has at least two pads/)
+  await assert.rejects(() => run('protean_pcb_route_all', { nets: 'not json' }), /JSON/)
+})
+
+test('protean_pcb_ratsnest lists flywires and confirms a connected board', async () => {
+  resetSessions()
+  const run = harness()
+  await buildDividerPcb(run)
+
+  const open = await run('protean_pcb_ratsnest')
+  assert.match(open, /1 multi-pad net\(s\); 0 fully connected; 1 unrouted flywire\(s\)/)
+  assert.match(open, /OUT R1\.2 -> R2\.1 \d+ tick\(s\)/)
+
+  await run('protean_pcb_route_all', { nets: '["OUT"]' })
+  const closed = await run('protean_pcb_ratsnest')
+  assert.match(closed, /1 multi-pad net\(s\); 1 fully connected; 0 unrouted flywire\(s\)/)
+  assert.match(closed, /0 unrouted flywire\(s\); every multi-pad net is fully connected/)
+
+  // The pcb argument inspects a document instead of the session board.
+  const board = JSON.parse(await run('protean_pcb_export')) as Record<string, unknown>
+  const fromText = await run('protean_pcb_ratsnest', { pcb: JSON.stringify(board) })
+  assert.match(fromText, /0 unrouted flywire\(s\); every multi-pad net is fully connected/)
+
+  const empty = await run('protean_pcb_ratsnest', {
+    pcb: JSON.stringify({ version: 1, board: { width: 100, height: 100 }, footprints: [], tracks: [], vias: [] }),
+  })
+  assert.match(empty, /0 multi-pad net\(s\); 0 fully connected; 0 unrouted flywire\(s\)/)
+  await assert.rejects(() => run('protean_pcb_ratsnest', { pcb: '{"version":1}' }), /invalid|must|expected/i)
+})
+
+test('a 74HC138 lands on DIP-16 through holes and routes from the bottom layer', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new', { width: 1600, height: 1600 })
+  await run('protean_add_part', { symbol: '74HC138', x: 500, y: 800, ref: 'U1' })
+  await run('protean_add_part', { symbol: 'SW_PUSH', x: 1200, y: 800, ref: 'SW1' })
+  await run('protean_connect', { fromRef: 'U1', fromPin: '8', toRef: 'SW1', toPin: '1' })
+
+  const built = await run('protean_pcb_from_design', { columns: 2, pitch: 300 })
+  assert.match(built, /2 footprint/)
+  const board = JSON.parse(await run('protean_pcb_export')) as {
+    footprints: Array<{ ref: string; pads: Array<{ id: string; net?: string; throughHole?: boolean }> }>
+  }
+  const u1 = board.footprints.find((footprint) => footprint.ref === 'U1')
+  const sw1 = board.footprints.find((footprint) => footprint.ref === 'SW1')
+  assert.ok(u1)
+  assert.ok(sw1)
+  assert.equal(u1.pads.length, 16, '74HC138 uses the DIP-16 land pattern')
+  assert.ok(u1.pads.every((pad) => pad.throughHole === true))
+  assert.ok(sw1.pads.every((pad) => pad.throughHole === true))
+  const gnd = u1.pads.find((pad) => pad.id === '8')
+  const switchPin = sw1.pads.find((pad) => pad.id === '1')
+  assert.ok(gnd?.net)
+  assert.equal(gnd?.net, switchPin?.net)
+
+  const routed = await run('protean_pcb_route', {
+    fromRef: 'U1',
+    fromPad: '8',
+    toRef: 'SW1',
+    toPad: '1',
+    layer: 'bottom',
+  })
+  assert.match(routed, /with [1-9]\d* track segment\(s\) and 0 via\(s\)/)
+  const after = JSON.parse(await run('protean_pcb_export')) as {
+    tracks: Array<{ layer: string }>
+    vias: unknown[]
+  }
+  assert.ok(after.tracks.length >= 1)
+  assert.ok(after.tracks.every((track) => track.layer === 'bottom'))
+  assert.equal(after.vias.length, 0)
+  assert.match(await run('protean_pcb_status'), /1 multi-pad net\(s\) fully connected/)
+  assert.match(await run('protean_pcb_check'), /^0 error\(s\)/)
 })
 
 test('the diff separates a value change from a connectivity change', async () => {
@@ -405,4 +596,32 @@ test('the clocked simulator records a divide-by-two waveform', async () => {
   const wave = await run('protean_simulate_clocked', { cycles: 4 })
   assert.match(wave, /clock 1:.*Q=1/)
   assert.match(wave, /clock 2:.*Q=0/)
+})
+
+test('protean_route_all routes multiple connections in one call', async () => {
+  resetSessions()
+  const run = harness()
+  await run('protean_new', { width: 1600, height: 1600 })
+  await run('protean_add_part', { symbol: '74HC00', x: 700, y: 800, ref: 'U1' })
+  await run('protean_add_part', { symbol: 'PWR_VCC', x: 900, y: 200 })
+  await run('protean_add_part', { symbol: 'PWR_GND', x: 500, y: 1300 })
+  await run('protean_add_part', { symbol: 'LOGICSTATE', x: 100, y: 500, ref: 'ST1' })
+  await run('protean_add_part', { symbol: 'LOGICSTATE', x: 100, y: 600, ref: 'ST2' })
+  await run('protean_add_part', { symbol: 'LOGICPROBE', x: 100, y: 700, ref: 'PR1' })
+
+  const summary = await run('protean_route_all', {
+    connections: JSON.stringify([
+      { from: { ref: '#PWR1', pin: '1' }, to: { ref: 'U1', pin: '14' } },
+      { from: { ref: '#PWR2', pin: '1' }, to: { ref: 'U1', pin: '7' } },
+      { from: { ref: 'ST1', pin: '1' }, to: { ref: 'U1', pin: '1' } },
+      { from: { ref: 'ST2', pin: '1' }, to: { ref: 'U1', pin: '2' } },
+      { from: { ref: 'U1', pin: '3' }, to: { ref: 'PR1', pin: '1' } },
+    ]),
+    margin: 300,
+    maxNodes: 400000,
+  })
+  await run('protean_label', { net: 'OUT', x: 100, y: 700 })
+  assert.match(summary, /Routed 5\/5 connection\(s\)/)
+  assert.match(await run('protean_simulate', { states: '{"ST1":"1","ST2":"1"}' }), /OUT = 0/)
+  assert.match(await run('protean_simulate', { states: '{"ST1":"0","ST2":"1"}' }), /OUT = 1/)
 })

@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "sheet": {
+    "width": 1800,
+    "height": 1700
+  },
+  "parts": [
+    {
+      "ref": "#PWR1",
+      "symbol": "PWR_VCC",
+      "at": {
+        "x": 1100,
+        "y": 200
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "#PWR2",
+      "symbol": "PWR_GND",
+      "at": {
+        "x": 300,
+        "y": 1350
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "ST_A",
+      "symbol": "LOGICSTATE",
+      "at": {
+        "x": 200,
+        "y": 450
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "ST_B",
+      "symbol": "LOGICSTATE",
+      "at": {
+        "x": 200,
+        "y": 550
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "ST_C",
+      "symbol": "LOGICSTATE",
+      "at": {
+        "x": 200,
+        "y": 650
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "ST_G1",
+      "symbol": "LOGICSTATE",
+      "at": {
+        "x": 200,
+        "y": 950
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "ST_G2A",
+      "symbol": "LOGICSTATE",
+      "at": {
+        "x": 200,
+        "y": 750
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "ST_G2B",
+      "symbol": "LOGICSTATE",
+      "at": {
+        "x": 200,
+        "y": 850
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    },
+    {
+      "ref": "U1",
+      "symbol": "74HC138",
+      "at": {
+        "x": 700,
+        "y": 800
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "value": "",
+      "properties": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "w1",
+      "a": {
+        "x": 200,
+        "y": 450
+      },
+      "b": {
+        "x": 500,
+        "y": 450
+      }
+    },
+    {
+      "id": "w2",
+      "a": {
+        "x": 200,
+        "y": 550
+      },
+      "b": {
+        "x": 500,
+        "y": 550
+      }
+    },
+    {
+      "id": "w3",
+      "a": {
+        "x": 200,
+        "y": 650
+      },
+      "b": {
+        "x": 500,
+        "y": 650
+      }
+    },
+    {
+      "id": "w4",
+      "a": {
+        "x": 200,
+        "y": 750
+      },
+      "b": {
+        "x": 500,
+        "y": 750
+      }
+    },
+    {
+      "id": "w5",
+      "a": {
+        "x": 200,
+        "y": 850
+      },
+      "b": {
+        "x": 500,
+        "y": 850
+      }
+    },
+    {
+      "id": "w6",
+      "a": {
+        "x": 200,
+        "y": 950
+      },
+      "b": {
+        "x": 500,
+        "y": 950
+      }
+    },
+    {
+      "id": "w7",
+      "a": {
+        "x": 900,
+        "y": 200
+      },
+      "b": {
+        "x": 1100,
+        "y": 200
+      }
+    },
+    {
+      "id": "w8",
+      "a": {
+        "x": 900,
+        "y": 200
+      },
+      "b": {
+        "x": 900,
+        "y": 450
+      }
+    },
+    {
+      "id": "w9",
+      "a": {
+        "x": 300,
+        "y": 1350
+      },
+      "b": {
+        "x": 500,
+        "y": 1350
+      }
+    },
+    {
+      "id": "w10",
+      "a": {
+        "x": 500,
+        "y": 1150
+      },
+      "b": {
+        "x": 500,
+        "y": 1350
+      }
+    }
+  ],
+  "junctions": [],
+  "labels": [
+    {
+      "net": "Y0",
+      "at": {
+        "x": 900,
+        "y": 550
+      }
+    },
+    {
+      "net": "Y1",
+      "at": {
+        "x": 900,
+        "y": 650
+      }
+    },
+    {
+      "net": "Y2",
+      "at": {
+        "x": 900,
+        "y": 750
+      }
+    },
+    {
+      "net": "Y3",
+      "at": {
+        "x": 900,
+        "y": 850
+      }
+    },
+    {
+      "net": "Y4",
+      "at": {
+        "x": 900,
+        "y": 950
+      }
+    },
+    {
+      "net": "Y7",
+      "at": {
+        "x": 500,
+        "y": 1050
+      }
+    },
+    {
+      "net": "Y5",
+      "at": {
+        "x": 900,
+        "y": 1050
+      }
+    },
+    {
+      "net": "Y6",
+      "at": {
+        "x": 900,
+        "y": 1150
+      }
+    }
+  ]
+}

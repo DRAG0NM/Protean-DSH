@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "supply rails",
+      "expect": {
+        "GND": "0",
+        "VCC": "1"
+      }
+    },
+    {
+      "name": "after one rising edge",
+      "cycles": 1,
+      "expect": {
+        "Q0": "1",
+        "Q1": "0"
+      }
+    },
+    {
+      "name": "after two rising edges",
+      "cycles": 2,
+      "expect": {
+        "Q0": "0",
+        "Q1": "1"
+      }
+    },
+    {
+      "name": "after three rising edges",
+      "cycles": 3,
+      "expect": {
+        "Q0": "1",
+        "Q1": "1"
+      }
+    },
+    {
+      "name": "after four rising edges",
+      "cycles": 4,
+      "expect": {
+        "Q0": "0",
+        "Q1": "0"
+      }
+    }
+  ]
+}

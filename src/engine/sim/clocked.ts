@@ -42,13 +42,19 @@
 import { partSymbolName, type Design, type DesignPart } from '../design.ts'
 import { deriveNetlist, type Net } from '../nets.ts'
 import { compareNatural } from '../util.ts'
-import { nand, not, resolve, type LogicLevel, type ResolvedLevel } from './logic.ts'
+import { not, resolve, type LogicLevel, type ResolvedLevel } from './logic.ts'
 import {
+  driverInputs,
+  evaluateDriver,
   modelForSymbol,
+  sequentialModelForSymbol,
   stimulusLevel,
   unsupportedOutputsFor,
   type PartModel,
   type PowerModel,
+  type MachineState,
+  type SequentialPartModel,
+  type StateMachineContext,
   type StrongLevel,
 } from './models.ts'
 import type { SimDiagnostic, SimDriver } from './simulate.ts'
@@ -94,28 +100,18 @@ const MAX_CLOCKED_CYCLES = 1000
 
 const PIN_SEPARATOR = '\u0000'
 
-/** One half of a 74HC74, addressed by pin designator. */
-interface FlipFlopUnit {
-  clock: string
-  data: string
-  clear: string
-  preset: string
-  q: string
-  qn: string
-}
-
-const FLIP_FLOP_SYMBOL = '74HC74'
-
-const FLIP_FLOP_POWER: PowerModel = { vcc: '14', gnd: '7' }
-
-/** The two halves of a 74HC74, in a deterministic order. */
-const FLIP_FLOP_UNITS: readonly FlipFlopUnit[] = [
-  { clock: '3', data: '2', clear: '1', preset: '4', q: '5', qn: '6' },
-  { clock: '11', data: '12', clear: '13', preset: '10', q: '9', qn: '8' },
-]
-
-/** Latch state: the Q level of every flip-flop half. */
+/** Latch state: the Q level of every flip-flop unit, keyed by ref and unit. */
 type FlipFlopState = Map<string, LogicLevel>
+
+/**
+ * Everything a settle phase must see: flip-flop levels and whole state-machine
+ * states. It is snapshotted per phase and only the edge replaces it, so a
+ * fixed-point iteration can never advance a counter or shift a register.
+ */
+interface StateSnapshot {
+  flops: ReadonlyMap<string, LogicLevel>
+  machines: ReadonlyMap<string, MachineState>
+}
 
 /** A part that has a combinational driver model. */
 interface ModeledPart {
@@ -123,6 +119,13 @@ interface ModeledPart {
   symbol: string
   part: DesignPart
   model: PartModel
+}
+
+/** A part that carries a sequential (edge-triggered) model. */
+interface ClockedPart {
+  ref: string
+  part: DesignPart
+  model: SequentialPartModel
 }
 
 /** A part whose outputs the simulator does not model. */
@@ -209,7 +212,7 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
   const parts: DesignPart[] = [...design.parts].sort((a, b) => compareNatural(a.ref, b.ref))
   const modeled: ModeledPart[] = []
   const clockParts: DesignPart[] = []
-  const flipFlopParts: DesignPart[] = []
+  const clockedParts: ClockedPart[] = []
   const unsupported: UnsupportedPart[] = []
   for (const part of parts) {
     const symbol = partSymbolName(part)
@@ -217,8 +220,11 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
       clockParts.push(part)
       continue
     }
-    if (symbol === FLIP_FLOP_SYMBOL) {
-      flipFlopParts.push(part)
+    // A sequential part is latched by this module, not by the combinational
+    // driver table, so it is collected before the generic model lookup.
+    const sequential = sequentialModelForSymbol(part.symbol)
+    if (sequential) {
+      clockedParts.push({ ref: part.ref, part, model: sequential })
       continue
     }
     const model = modelForSymbol(part.symbol)
@@ -245,7 +251,7 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
     const fixed: LogicLevel[][] = Array.from({ length: netCount }, () => [])
     for (const entry of modeled) {
       for (const driver of entry.model.drivers) {
-        if (driver.kind === 'nand') continue
+        if (driver.kind !== 'fixed' && driver.kind !== 'stimulus') continue
         const netIndex = netOfPin.get(pinKey(entry.ref, driver.output))
         if (netIndex === undefined) continue
         fixed[netIndex].push(
@@ -260,11 +266,11 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
     return fixed.map((levels) => (levels.length > 0 ? resolve(levels).level : '0'))
   }
 
-  // One evaluation round. The flip-flop state is read from the snapshot and is
-  // never changed here: a phase cannot advance the latches, only the edge can.
+  // One evaluation round. Sequential state is read from the snapshot and is
+  // never changed here: a phase cannot advance a latch, only the edge can.
   const evaluate = (
     levels: readonly LogicLevel[],
-    snapshot: ReadonlyMap<string, LogicLevel>,
+    snapshot: StateSnapshot,
     clockLevel: StrongLevel,
   ): SettleRound => {
     const drivers: SimDriver[][] = Array.from({ length: netCount }, () => [])
@@ -276,28 +282,35 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
       const power = entry.model.power
       const powered = power ? isPowered(entry.ref, power, levels) : true
       for (const driver of entry.model.drivers) {
-        let level: LogicLevel
-        if (driver.kind === 'fixed') {
-          level = driver.level
-        } else if (driver.kind === 'stimulus') {
-          level = stimulusLevel(entry.part, states)
-        } else {
-          const inputA = readPin(levels, entry.ref, driver.inputs[0])
-          const inputB = readPin(levels, entry.ref, driver.inputs[1])
-          level = powered ? nand(inputA, inputB) : 'X'
-        }
+        const level = evaluateDriver(
+          driver,
+          entry.part,
+          (pin) => readPin(levels, entry.ref, pin),
+          powered,
+          states,
+        )
         drive(entry.ref, driver.output, level)
       }
     }
     for (const part of clockParts) drive(part.ref, '1', clockLevel)
-    for (const part of flipFlopParts) {
-      const powered = isPowered(part.ref, FLIP_FLOP_POWER, levels)
-      for (let unitIndex = 0; unitIndex < FLIP_FLOP_UNITS.length; unitIndex += 1) {
-        const unit = FLIP_FLOP_UNITS[unitIndex] as FlipFlopUnit
-        const stored = snapshot.get(stateKey(part.ref, unitIndex)) ?? '0'
-        const q: LogicLevel = powered ? stored : 'X'
-        drive(part.ref, unit.q, q)
-        drive(part.ref, unit.qn, not(q))
+    for (const entry of clockedParts) {
+      const power = entry.model.power
+      const powered = power ? isPowered(entry.ref, power, levels) : true
+      if (entry.model.kind === 'flipflops') {
+        entry.model.units.forEach((unit, unitIndex) => {
+          const stored = snapshot.flops.get(stateKey(entry.ref, unitIndex)) ?? '0'
+          const q: LogicLevel = powered ? stored : 'X'
+          drive(entry.ref, unit.q, q)
+          drive(entry.ref, unit.qn, not(q))
+        })
+      } else {
+        const machine = snapshot.machines.get(entry.ref) ?? entry.model.initial
+        const outputs = entry.model.evaluate(
+          machine,
+          (pin) => readPin(levels, entry.ref, pin),
+          powered,
+        )
+        for (const pin of entry.model.outputs) drive(entry.ref, pin, outputs[pin] ?? 'X')
       }
     }
     const resolved = drivers.map((entries) => resolve(entries.map((driver) => driver.level)))
@@ -305,10 +318,7 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
   }
 
   /** Settle the combinational network to a fixed point with the clock fixed. */
-  const settle = (
-    clockLevel: StrongLevel,
-    snapshot: ReadonlyMap<string, LogicLevel>,
-  ): SettleResult => {
+  const settle = (clockLevel: StrongLevel, snapshot: StateSnapshot): SettleResult => {
     let levels = seedFor(clockLevel)
     const seen = new Set<string>([levels.join('|')])
     let round = evaluate(levels, snapshot, clockLevel)
@@ -350,12 +360,18 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
 
   const samples: ClockedSample[] = []
   let settled = true
-  let state: FlipFlopState = new Map()
-  for (const part of flipFlopParts) {
-    for (let unitIndex = 0; unitIndex < FLIP_FLOP_UNITS.length; unitIndex += 1) {
-      state.set(stateKey(part.ref, unitIndex), '0')
+  const flopState: FlipFlopState = new Map()
+  const machineState = new Map<string, MachineState>()
+  for (const entry of clockedParts) {
+    if (entry.model.kind === 'flipflops') {
+      for (let unitIndex = 0; unitIndex < entry.model.units.length; unitIndex += 1) {
+        flopState.set(stateKey(entry.ref, unitIndex), '0')
+      }
+    } else {
+      machineState.set(entry.ref, entry.model.initial)
     }
   }
+  let state: StateSnapshot = { flops: flopState, machines: machineState }
   let finalLevels: LogicLevel[] = []
 
   for (let cycle = 1; cycle <= cycles; cycle += 1) {
@@ -369,40 +385,53 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
 
     // The edge itself: one state update per cycle, computed from the settled
     // low phase and then frozen for the rest of the cycle.
-    const nextState: FlipFlopState = new Map(state)
-    for (const part of flipFlopParts) {
-      for (let unitIndex = 0; unitIndex < FLIP_FLOP_UNITS.length; unitIndex += 1) {
-        const unit = FLIP_FLOP_UNITS[unitIndex] as FlipFlopUnit
-        const key = stateKey(part.ref, unitIndex)
-        const current = state.get(key) ?? '0'
-        const clear = readPin(low.levels, part.ref, unit.clear)
-        const preset = readPin(low.levels, part.ref, unit.preset)
-        const clockLow = readPin(low.levels, part.ref, unit.clock)
-        const clockHigh = readPin(edge.levels, part.ref, unit.clock)
-        let nextQ: LogicLevel
-        if (clear === '0' && preset === '0') {
-          // The silicon forbids both asynchronous inputs active at once; the
-          // model reports it and leaves the outputs undetermined.
-          nextQ = 'X'
-          diagnostics.push({
-            code: 'contention',
-            message: `${part.ref} CLR pin ${unit.clear} and PRE pin ${unit.preset} are both low at the same time, which is not a legal 74HC74 state; Q and QN are X`,
-            ref: part.ref,
-          })
-        } else if (clear === '0') {
-          nextQ = '0'
-        } else if (preset === '0') {
-          nextQ = '1'
-        } else if (clear === 'X' || preset === 'X') {
-          nextQ = 'X'
-        } else if (clockLow === '0' && clockHigh === '1') {
-          nextQ = latchLevel(readPin(low.levels, part.ref, unit.data))
-        } else {
-          nextQ = current
+    const nextFlops: FlipFlopState = new Map(state.flops)
+    const nextMachines = new Map(state.machines)
+    for (const entry of clockedParts) {
+      if (entry.model.kind === 'flipflops') {
+        entry.model.units.forEach((unit, unitIndex) => {
+          const key = stateKey(entry.ref, unitIndex)
+          const current = state.flops.get(key) ?? '0'
+          const clear = readPin(low.levels, entry.ref, unit.clear)
+          const preset = readPin(low.levels, entry.ref, unit.preset)
+          const clockLow = readPin(low.levels, entry.ref, unit.clock)
+          const clockHigh = readPin(edge.levels, entry.ref, unit.clock)
+          let nextQ: LogicLevel
+          if (clear === '0' && preset === '0') {
+            // The silicon forbids both asynchronous inputs active at once; the
+            // model reports it and leaves the outputs undetermined.
+            nextQ = 'X'
+            diagnostics.push({
+              code: 'contention',
+              message: `${entry.ref} CLR pin ${unit.clear} and PRE pin ${unit.preset} are both low at the same time, which is not a legal ${entry.model.symbol} state; Q and QN are X`,
+              ref: entry.ref,
+            })
+          } else if (clear === '0') {
+            nextQ = '0'
+          } else if (preset === '0') {
+            nextQ = '1'
+          } else if (clear === 'X' || preset === 'X') {
+            nextQ = 'X'
+          } else if (clockLow === '0' && clockHigh === '1') {
+            nextQ = latchLevel(readPin(low.levels, entry.ref, unit.data))
+          } else {
+            nextQ = current
+          }
+          nextFlops.set(key, nextQ)
+        })
+      } else {
+        const current = state.machines.get(entry.ref) ?? entry.model.initial
+        const context: StateMachineContext = {
+          low: (pin) => readPin(low.levels, entry.ref, pin),
+          high: (pin) => readPin(edge.levels, entry.ref, pin),
+          rising: (pin) =>
+            readPin(low.levels, entry.ref, pin) === '0' &&
+            readPin(edge.levels, entry.ref, pin) === '1',
         }
-        nextState.set(key, nextQ)
+        nextMachines.set(entry.ref, entry.model.step(current, context))
       }
     }
+    const nextState: StateSnapshot = { flops: nextFlops, machines: nextMachines }
 
     // Phase two: clock high with the new state held fixed. This is what the
     // cycle samples.
@@ -445,20 +474,22 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
       ref: entry.ref,
     })
   }
-  for (const part of flipFlopParts) {
-    if (isPowered(part.ref, FLIP_FLOP_POWER, finalLevels)) continue
+  for (const entry of clockedParts) {
+    const power = entry.model.power
+    if (!power) continue
+    if (isPowered(entry.ref, power, finalLevels)) continue
     diagnostics.push({
       code: 'unpowered-part',
-      message: `${part.ref} is not powered: VCC pin ${FLIP_FLOP_POWER.vcc} is on ${describePin(
-        part.ref,
-        FLIP_FLOP_POWER.vcc,
+      message: `${entry.ref} is not powered: VCC pin ${power.vcc} is on ${describePin(
+        entry.ref,
+        power.vcc,
         finalLevels,
-      )}, GND pin ${FLIP_FLOP_POWER.gnd} is on ${describePin(
-        part.ref,
-        FLIP_FLOP_POWER.gnd,
+      )}, GND pin ${power.gnd} is on ${describePin(
+        entry.ref,
+        power.gnd,
         finalLevels,
       )}; its outputs are X`,
-      ref: part.ref,
+      ref: entry.ref,
     })
   }
 
@@ -478,15 +509,18 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
   }
   for (const entry of modeled) {
     for (const driver of entry.model.drivers) {
-      if (driver.kind !== 'nand') continue
-      for (const pin of driver.inputs) reportFloatingPin(entry.ref, pin)
+      for (const pin of driverInputs(driver)) reportFloatingPin(entry.ref, pin)
     }
   }
-  for (const part of flipFlopParts) {
-    for (const unit of FLIP_FLOP_UNITS) {
-      for (const pin of [unit.clock, unit.data, unit.clear, unit.preset]) {
-        reportFloatingPin(part.ref, pin)
+  for (const entry of clockedParts) {
+    if (entry.model.kind === 'flipflops') {
+      for (const unit of entry.model.units) {
+        for (const pin of [unit.clock, unit.data, unit.clear, unit.preset]) {
+          reportFloatingPin(entry.ref, pin)
+        }
       }
+    } else {
+      for (const pin of entry.model.inputs) reportFloatingPin(entry.ref, pin)
     }
   }
 

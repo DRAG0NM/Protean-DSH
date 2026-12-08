@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { createDesign, type Design } from '../design.ts'
-import { addPart } from '../edits.ts'
+import { addPart, addWire } from '../edits.ts'
 import type { Point } from '../geometry.ts'
 import { partBounds } from './placement.ts'
 import {
@@ -219,4 +219,61 @@ test('routeAll rejects a pin that is not on the sheet', () => {
       ]),
     /no pin R9\.2/,
   )
+})
+
+test('routeAll routes the reachable connections and reports only the blocked one', () => {
+  let design = designWith()
+  design = addPart(design, { symbol: 'R', ref: 'R3', at: { x: 100, y: 600 } }).design
+  const reachable = { from: { ref: 'R1', pin: '2' }, to: { ref: 'R3', pin: '1' } }
+  const blocked = { from: { ref: 'R1', pin: '1' }, to: { ref: 'R2', pin: '1' } }
+  const walls: RouteRect[] = [
+    { x1: 570, y1: 30, x2: 630, y2: 40 },
+    { x1: 570, y1: 120, x2: 630, y2: 130 },
+    { x1: 560, y1: 30, x2: 570, y2: 130 },
+    { x1: 630, y1: 30, x2: 640, y2: 130 },
+  ]
+
+  const result = routeAll(design, [reachable, blocked], { extraObstacles: walls })
+  assert.ok(result.wires.length > 0, 'the reachable connection should produce wires')
+  assert.equal(result.failed.length, 1, 'only the walled-in connection should fail')
+  assert.deepEqual(result.failed[0]?.connection, blocked)
+  assert.deepEqual(result.failed[0]?.from, { x: 100, y: 80 })
+  assert.deepEqual(result.failed[0]?.to, { x: 600, y: 80 })
+  const ids = new Set(result.wires.map((wire) => wire.id))
+  assert.equal(ids.size, result.wires.length, 'wire ids must be unique')
+  for (const wire of result.wires) {
+    assert.ok(wire.a.x === wire.b.x || wire.a.y === wire.b.y, `wire ${wire.id} is not orthogonal`)
+  }
+})
+
+test('routeAll continues the design wire ids instead of reusing them', () => {
+  let design = designWith()
+  design = addWire(design, { x: 0, y: 0 }, { x: 50, y: 0 }).design
+  const snapshot = structuredClone(design)
+  const connection = { from: { ref: 'R1', pin: '2' }, to: { ref: 'R2', pin: '1' } }
+
+  const result = routeAll(design, [connection], { avoidBodies: false })
+  assert.deepEqual(result.failed, [])
+  assert.deepEqual(
+    result.wires.map((wire) => wire.id),
+    ['w2', 'w3'],
+    'the existing w1 must not be reused',
+  )
+  assert.deepEqual(design, snapshot, 'routeAll must not edit the design')
+})
+
+test('routeAll treats a pin joined to itself as already connected', () => {
+  const design = designWith()
+  const result = routeAll(design, [{ from: { ref: 'R1', pin: '1' }, to: { ref: 'R1', pin: '1' } }])
+  assert.deepEqual(result.wires, [])
+  assert.deepEqual(result.failed, [])
+})
+
+test('routeAll reports a connection it cannot search inside the node budget', () => {
+  const design = designWith()
+  const connection = { from: { ref: 'R1', pin: '2' }, to: { ref: 'R2', pin: '1' } }
+  const result = routeAll(design, [connection], { maxNodes: 1 })
+  assert.deepEqual(result.wires, [])
+  assert.equal(result.failed.length, 1)
+  assert.equal(result.failed[0]?.reason, 'unreachable')
 })

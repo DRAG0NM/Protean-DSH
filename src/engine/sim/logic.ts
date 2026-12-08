@@ -40,6 +40,35 @@ export function not(a: LogicLevel): LogicLevel {
   return nand(a, a)
 }
 
+/** Two-input AND over four values: any `0` forces `0`, two `1`s force `1`, else `X`. */
+export function and(a: LogicLevel, b: LogicLevel): LogicLevel {
+  if (a === '0' || b === '0') return '0'
+  if (a === '1' && b === '1') return '1'
+  return 'X'
+}
+
+/** Two-input OR over four values: any `1` forces `1`, two `0`s force `0`, else `X`. */
+export function or(a: LogicLevel, b: LogicLevel): LogicLevel {
+  if (a === '1' || b === '1') return '1'
+  if (a === '0' && b === '0') return '0'
+  return 'X'
+}
+
+/** Two-input NOR over four values: any `1` forces `0`, two `0`s force `1`, else `X`. */
+export function nor(a: LogicLevel, b: LogicLevel): LogicLevel {
+  if (a === '1' || b === '1') return '0'
+  if (a === '0' && b === '0') return '1'
+  return 'X'
+}
+
+/** Two-input XOR over four values: requires both inputs to be settled `0`/`1`, else `X`. */
+export function xor(a: LogicLevel, b: LogicLevel): LogicLevel {
+  if ((a === '0' || a === '1') && (b === '0' || b === '1')) {
+    return a !== b ? '1' : '0'
+  }
+  return 'X'
+}
+
 /**
  * Collect the drivers attached to one net.
  *

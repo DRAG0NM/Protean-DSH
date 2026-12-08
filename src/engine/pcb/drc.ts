@@ -18,12 +18,14 @@ import {
   validatePcb,
   type PcbDesign,
   type PcbTrack,
+  type PcbVia,
   type ResolvedPad,
 } from './document.ts'
 import {
   pointInCircle,
   pointInRectangle,
   pointOnSegment,
+  pointRectangleDistance,
   rectAround,
   segmentCircleDistance,
   segmentDistance,
@@ -113,6 +115,27 @@ export const PCB_RULE_CATALOG: ReadonlyArray<{
     severity: 'error',
     title: 'A via drill is below the minimum diameter',
   },
+  { rule: 'via-off-board', severity: 'error', title: 'A via leaves the board outline' },
+  {
+    rule: 'via-clearance',
+    severity: 'error',
+    title: 'Two vias are closer than the clearance limit, unless they share a known net',
+  },
+  {
+    rule: 'via-track-clearance',
+    severity: 'error',
+    title: 'A track passes too close to a via, unless they share a known net',
+  },
+  {
+    rule: 'via-pad-clearance',
+    severity: 'error',
+    title: 'A via passes too close to a pad, unless they share a known net',
+  },
+  {
+    rule: 'pad-drill-too-small',
+    severity: 'error',
+    title: 'A pad drill is below the minimum diameter',
+  },
   {
     rule: 'track-width-too-small',
     severity: 'error',
@@ -145,6 +168,19 @@ export function checkPcb(pcb: PcbDesign, rules: Partial<PcbRules> = {}): PcbChec
 
   const pads = listPads(pcb)
 
+  for (const pad of pads) {
+    if (pad.drill === undefined) continue
+    if (pad.drill >= limits.minDrill) continue
+    issues.push({
+      rule: 'pad-drill-too-small',
+      severity: 'error',
+      message: `pad ${pad.ref}.${pad.id} has a ${formatTicks(pad.drill)} drill, below the ${formatTicks(limits.minDrill)} minimum`,
+      at: pad.at,
+      ref: pad.ref,
+      pad: pad.id,
+    })
+  }
+
   for (const track of pcb.tracks) {
     if (track.width < limits.minWidth) {
       issues.push({
@@ -175,6 +211,71 @@ export function checkPcb(pcb: PcbDesign, rules: Partial<PcbRules> = {}): PcbChec
         message: `via at ${via.at.x},${via.at.y} has a ${formatTicks(via.drill)} drill, below the ${formatTicks(limits.minDrill)} minimum`,
         at: via.at,
       })
+    }
+    if (!onBoard(via.at, pcb)) {
+      issues.push({
+        rule: 'via-off-board',
+        severity: 'error',
+        message: `via at ${via.at.x},${via.at.y} leaves the ${pcb.board.width} by ${pcb.board.height} tick board`,
+        at: via.at,
+      })
+    }
+  }
+
+  for (let i = 0; i < pcb.vias.length; i += 1) {
+    const first = pcb.vias[i] as PcbVia
+    for (let j = i + 1; j < pcb.vias.length; j += 1) {
+      const second = pcb.vias[j] as PcbVia
+      if (sameKnownNet(first, second)) continue
+      const gap = Math.hypot(first.at.x - second.at.x, first.at.y - second.at.y) - (first.pad + second.pad) / 2
+      if (gap < limits.minClearance) {
+        issues.push({
+          rule: 'via-clearance',
+          severity: 'error',
+          message: `vias at ${first.at.x},${first.at.y} and ${second.at.x},${second.at.y} are ${formatTicks(gap)} apart, below the ${formatTicks(limits.minClearance)} minimum`,
+          at: first.at,
+        })
+      }
+    }
+  }
+
+  for (const via of pcb.vias) {
+    for (const track of pcb.tracks) {
+      if (sameKnownNet(via, track)) continue
+      // A track end inside the via pad has reached a connection target, so it
+      // is not copper passing by. The exemption only holds when the two items
+      // do not name conflicting nets: two known, different nets touching is a
+      // short no matter where the copper meets.
+      if (
+        !knownNetConflict(via, track) &&
+        (pointInCircle(track.a, via.at, via.pad / 2) || pointInCircle(track.b, via.at, via.pad / 2))
+      ) {
+        continue
+      }
+      const gap = segmentCircleDistance(track.a, track.b, via.at, via.pad / 2) - track.width / 2
+      if (gap < limits.minClearance) {
+        issues.push({
+          rule: 'via-track-clearance',
+          severity: 'error',
+          message: `track ${track.id} is ${formatTicks(gap)} from via at ${via.at.x},${via.at.y}, below the ${formatTicks(limits.minClearance)} minimum`,
+          at: via.at,
+          track: track.id,
+        })
+      }
+    }
+    for (const pad of pads) {
+      if (sameKnownNet(via, pad)) continue
+      const gap = viaPadGap(via, pad)
+      if (gap < limits.minClearance) {
+        issues.push({
+          rule: 'via-pad-clearance',
+          severity: 'error',
+          message: `via at ${via.at.x},${via.at.y} is ${formatTicks(gap)} from pad ${pad.ref}.${pad.id}, below the ${formatTicks(limits.minClearance)} minimum`,
+          at: via.at,
+          ref: pad.ref,
+          pad: pad.id,
+        })
+      }
     }
   }
 
@@ -213,19 +314,29 @@ export function checkPcb(pcb: PcbDesign, rules: Partial<PcbRules> = {}): PcbChec
 
   for (const track of pcb.tracks) {
     for (const pad of pads) {
-      if (pad.layer !== track.layer) continue
+      // Through-hole pads have copper on both layers, so a track on either
+      // layer can pass too close to them; a surface-mount pad only exists on
+      // the layer it declares.
+      if (pad.layer !== track.layer && pad.throughHole !== true) continue
       // A track that declares the pad's net has reached a connection target
       // rather than passing copper; the unknown-net case stays conservative.
       if (sameKnownNet(track, pad)) continue
       // A track that terminates inside a pad has reached its connection
       // target; clearance is about copper passing by, not copper joining.
-      if (padContainsPoint(pad, track.a) || padContainsPoint(pad, track.b)) continue
+      // Two known, different nets are the exception: the copper has joined
+      // the wrong net, which is exactly what the rule exists to report.
+      if (
+        !knownNetConflict(track, pad) &&
+        (padContainsPoint(pad, track.a) || padContainsPoint(pad, track.b))
+      ) {
+        continue
+      }
       const gap = padCopperGap(track, pad)
       if (gap < limits.minClearance) {
         issues.push({
           rule: 'track-pad-clearance',
           severity: 'error',
-          message: `track ${track.id} is ${formatTicks(gap)} from pad ${pad.ref}.${pad.id} on layer ${pad.layer}, below the ${formatTicks(limits.minClearance)} minimum`,
+          message: `track ${track.id} is ${formatTicks(gap)} from pad ${pad.ref}.${pad.id} on layer ${track.layer}, below the ${formatTicks(limits.minClearance)} minimum`,
           at: pad.at,
           track: track.id,
           ref: pad.ref,
@@ -272,6 +383,16 @@ function sameKnownNet(first: { net?: string }, second: { net?: string }): boolea
   return first.net !== undefined && second.net !== undefined && first.net === second.net
 }
 
+/**
+ * True when both copper items declare a net and the two nets differ.
+ *
+ * This is the one case where a geometric connection cannot be an intended
+ * connection: the author said the copper belongs to two different nets.
+ */
+function knownNetConflict(first: { net?: string }, second: { net?: string }): boolean {
+  return first.net !== undefined && second.net !== undefined && first.net !== second.net
+}
+
 /** Edge to edge distance between two track segments' copper. */
 function trackCopperGap(first: PcbTrack, second: PcbTrack): number {
   const centreline = segmentDistance(first.a, first.b, second.a, second.b)
@@ -286,6 +407,15 @@ function padCopperGap(track: PcbTrack, pad: ResolvedPad): number {
   }
   const rect = rectAround(pad.at, pad.size.w, pad.size.h)
   return segmentRectangleDistance(track.a, track.b, rect) - halfWidth
+}
+
+/** Edge to edge distance between a via annular ring and a pad's copper. */
+function viaPadGap(via: PcbVia, pad: ResolvedPad): number {
+  const viaRadius = via.pad / 2
+  if (pad.shape === 'circle') {
+    return Math.hypot(via.at.x - pad.at.x, via.at.y - pad.at.y) - viaRadius - pad.size.w / 2
+  }
+  return pointRectangleDistance(via.at, rectAround(pad.at, pad.size.w, pad.size.h)) - viaRadius
 }
 
 function padContainsPoint(pad: ResolvedPad, point: Point): boolean {
@@ -333,7 +463,9 @@ function connectionCount(
     if (pointOnSegment(point, other.a, other.b)) count += 1
   }
   for (const pad of pads) {
-    if (pad.layer !== track.layer) continue
+    // A through-hole pad is reachable from both layers, so its copper owner
+    // connects a track end on either one.
+    if (pad.layer !== track.layer && pad.throughHole !== true) continue
     if (padContainsPoint(pad, point)) count += 1
   }
   for (const via of pcb.vias) {

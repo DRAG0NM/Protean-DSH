@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "both inputs low",
+      "states": {
+        "ST1": "0",
+        "ST2": "0"
+      },
+      "expect": {
+        "C": "0",
+        "S": "0"
+      }
+    },
+    {
+      "name": "only A high",
+      "states": {
+        "ST1": "1",
+        "ST2": "0"
+      },
+      "expect": {
+        "C": "0",
+        "S": "1"
+      }
+    },
+    {
+      "name": "only B high",
+      "states": {
+        "ST1": "0",
+        "ST2": "1"
+      },
+      "expect": {
+        "C": "0",
+        "S": "1"
+      }
+    },
+    {
+      "name": "both inputs high",
+      "states": {
+        "ST1": "1",
+        "ST2": "1"
+      },
+      "expect": {
+        "C": "1",
+        "S": "0"
+      }
+    }
+  ]
+}

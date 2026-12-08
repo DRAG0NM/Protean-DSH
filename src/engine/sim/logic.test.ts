@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { nand, not, resolve, type LogicLevel } from './index.ts'
+import { and, nand, nor, not, or, resolve, xor, type LogicLevel } from './index.ts'
 
 test('NAND follows the strong-input truth table', () => {
   assert.equal(nand('0', '0'), '1')
@@ -53,4 +53,25 @@ test('every LogicLevel is handled by nand without throwing', () => {
       assert.ok(['0', '1', 'X'].includes(result))
     }
   }
+})
+
+test('and, or, nor and xor follow four-valued semantics', () => {
+  assert.equal(and('0', 'Z'), '0')
+  assert.equal(and('1', 'Z'), 'X')
+  assert.equal(and('1', '1'), '1')
+
+  assert.equal(or('1', 'Z'), '1')
+  assert.equal(or('0', 'Z'), 'X')
+  assert.equal(or('0', '0'), '0')
+
+  assert.equal(nor('1', 'Z'), '0')
+  assert.equal(nor('0', 'Z'), 'X')
+  assert.equal(nor('0', '0'), '1')
+
+  assert.equal(xor('0', '0'), '0')
+  assert.equal(xor('0', '1'), '1')
+  assert.equal(xor('1', '0'), '1')
+  assert.equal(xor('1', '1'), '0')
+  assert.equal(xor('1', 'Z'), 'X')
+  assert.equal(xor('0', 'X'), 'X')
 })

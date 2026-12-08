@@ -56,6 +56,13 @@ export interface PcbPad {
   size: PcbPadSize
   layer: PcbLayer
   shape: PadShape
+  /**
+   * True when this is a plated through-hole pad: its copper spans both layers.
+   * Absent on a surface-mount pad, so old documents keep their bytes.
+   */
+  throughHole?: boolean
+  /** Finished drill diameter in ticks; only meaningful on a through-hole pad. */
+  drill?: number
   /** Net this pad belongs to; absent means the net is unknown. */
   net?: string
 }
@@ -91,6 +98,8 @@ export interface PcbVia {
   /** A two-layer board only routes vias from top to bottom. */
   from: 'top'
   to: 'bottom'
+  /** Net this via belongs to; absent means the net is unknown. */
+  net?: string
 }
 
 export interface PcbDesign {
@@ -109,6 +118,10 @@ export interface ResolvedPad {
   size: PcbPadSize
   layer: PcbLayer
   shape: PadShape
+  /** True when the pad's copper spans both layers. */
+  throughHole?: boolean
+  /** Finished drill diameter in ticks; copied from the pad when present. */
+  drill?: number
   /** Net the pad belongs to; absent means the net is unknown. */
   net?: string
 }
@@ -166,6 +179,10 @@ export function resolvePad(footprint: PcbFootprint, pad: PcbPad): ResolvedPad {
     size: { ...pad.size },
     layer: pad.layer,
     shape: pad.shape,
+    // Optional fields are copied only when the pad declares them, so resolving
+    // a legacy surface-mount pad never invents a hole.
+    ...(pad.throughHole === undefined ? {} : { throughHole: pad.throughHole }),
+    ...(pad.drill === undefined ? {} : { drill: pad.drill }),
     ...(pad.net === undefined ? {} : { net: pad.net }),
   }
 }
@@ -279,6 +296,14 @@ export function validatePcb(input: unknown): { ok: boolean; problems: PcbProblem
         if (net !== undefined && (typeof net !== 'string' || net.length === 0)) {
           report(`${padPath}.net`, 'must be a non-empty string when present')
         }
+        const throughHole = pad.throughHole
+        if (throughHole !== undefined && typeof throughHole !== 'boolean') {
+          report(`${padPath}.throughHole`, 'must be a boolean when present')
+        }
+        const drill = pad.drill
+        if (drill !== undefined && (typeof drill !== 'number' || !Number.isFinite(drill) || drill <= 0)) {
+          report(`${padPath}.drill`, 'must be a positive number of ticks when present')
+        }
       })
     })
   }
@@ -350,6 +375,10 @@ export function validatePcb(input: unknown): { ok: boolean; problems: PcbProblem
       if (entry.from !== 'top' || entry.to !== 'bottom') {
         report(path, 'via must connect top to bottom')
       }
+      const net = entry.net
+      if (net !== undefined && (typeof net !== 'string' || net.length === 0)) {
+        report(`${path}.net`, 'must be a non-empty string when present')
+      }
     })
   }
 
@@ -408,6 +437,10 @@ export function canonicalizePcb(pcb: PcbDesign): PcbDesign {
           size: { w: roundTick(pad.size.w), h: roundTick(pad.size.h) },
           layer: pad.layer,
           shape: pad.shape,
+          // Keep documents that never used a through hole byte-identical to
+          // before: the field only appears when the caller supplied it.
+          ...(pad.throughHole === undefined ? {} : { throughHole: pad.throughHole }),
+          ...(pad.drill === undefined ? {} : { drill: roundTick(pad.drill) }),
           // Keep documents that never used nets byte-identical to before:
           // the field only appears when the caller supplied it.
           ...(pad.net === undefined ? {} : { net: pad.net }),
@@ -444,13 +477,15 @@ export function canonicalizePcb(pcb: PcbDesign): PcbDesign {
       pad: roundTick(via.pad),
       from: 'top' as const,
       to: 'bottom' as const,
+      ...(via.net === undefined ? {} : { net: via.net }),
     }))
     .sort(
       (a, b) =>
         a.at.x - b.at.x ||
         a.at.y - b.at.y ||
         a.drill - b.drill ||
-        a.pad - b.pad,
+        a.pad - b.pad ||
+        compareNatural(a.net ?? '', b.net ?? ''),
     )
   return copy
 }

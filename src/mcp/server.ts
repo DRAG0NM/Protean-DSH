@@ -9,11 +9,23 @@
  * @module protean/mcp
  */
 
+import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import type { ParametersSpec } from '@deepseek-ai/dsh-tools'
 import { createToolSpecs, type ToolContext, type ToolSpec } from '../tools.ts'
 
-export const SERVER_INFO = { name: 'protean', version: '0.1.0' } as const
+function readPackageVersion(): string {
+  try {
+    const raw = readFileSync(new URL('../../package.json', import.meta.url), 'utf8')
+    const parsed = JSON.parse(raw) as { version?: unknown }
+    if (typeof parsed.version === 'string' && parsed.version.length > 0) return parsed.version
+  } catch {
+    // Fall back when bundled outside the package layout.
+  }
+  return '0.8.0'
+}
+
+export const SERVER_INFO = { name: 'protean', version: readPackageVersion() } as const
 
 const DEFAULT_PROTOCOL_VERSION = '2024-11-05'
 

@@ -37,8 +37,8 @@ function track(
   return { id, layer, a, b, width, ...(net === undefined ? {} : { net }) }
 }
 
-function via(at: Point, drill = 20, pad = 30): PcbVia {
-  return { at, drill, pad, from: 'top', to: 'bottom' }
+function via(at: Point, drill = 20, pad = 30, net?: string): PcbVia {
+  return { at, drill, pad, from: 'top', to: 'bottom', ...(net === undefined ? {} : { net }) }
 }
 
 function pad(
@@ -48,8 +48,9 @@ function pad(
   layer: 'top' | 'bottom' = 'top',
   shape: 'rect' | 'circle' = 'rect',
   net?: string,
+  hole: { throughHole?: boolean; drill?: number } = {},
 ): PcbPad {
-  return { id, at, size, layer, shape, ...(net === undefined ? {} : { net }) }
+  return { id, at, size, layer, shape, ...(net === undefined ? {} : { net }), ...hole }
 }
 
 function findings(
@@ -100,10 +101,10 @@ test('copper that touches on one layer is a short', () => {
       track('T2', { x: 100, y: 110 }, { x: 400, y: 110 }),
     ],
     vias: [
-      via({ x: 100, y: 100 }),
-      via({ x: 400, y: 100 }),
-      via({ x: 100, y: 110 }),
-      via({ x: 400, y: 110 }),
+      via({ x: 100, y: 100 }, 20, 30, 'OUT'),
+      via({ x: 400, y: 100 }, 20, 30, 'OUT'),
+      via({ x: 100, y: 110 }, 20, 30, 'OUT'),
+      via({ x: 400, y: 110 }, 20, 30, 'OUT'),
     ],
   })
   // Centrelines 10 apart, half widths 5 + 5 -> the copper edges meet.
@@ -249,6 +250,48 @@ test('a track that ends inside its pad is a connection, not a clearance error', 
   assert.equal(findings(result, 'track-dangling').length, 0)
 })
 
+test('a track end inside a pad on a different known net is an error', () => {
+  const design = (padNet?: string): PcbDesign =>
+    pcb({
+      tracks: [track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 10, 'top', 'OUT')],
+      vias: [via({ x: 100, y: 100 })],
+      footprints: [
+        {
+          ref: 'U1',
+          at: { x: 0, y: 0 },
+          pads: [pad('1', { x: 400, y: 100 }, { w: 30, h: 30 }, 'top', 'rect', padNet)],
+        },
+      ],
+    })
+  // The same net is a genuine connection: an end inside the pad is legal.
+  assert.deepEqual(checkPcb(design('OUT'), RULES).issues, [])
+  // Two known, different nets cannot be a connection, so the end inside the
+  // pad must still be reported as a clearance violation.
+  const conflict = findings(checkPcb(design('GND'), RULES), 'track-pad-clearance')
+  assert.equal(conflict.length, 1)
+  assert.equal(conflict[0]?.ref, 'U1')
+  assert.equal(conflict[0]?.pad, '1')
+  assert.equal(conflict[0]?.track, 'T1')
+  assert.match(conflict[0]?.message ?? '', /track T1 is -?\d/)
+  // With the pad net unknown the endpoint exemption still applies.
+  assert.equal(findings(checkPcb(design(), RULES), 'track-pad-clearance').length, 0)
+})
+
+test('a track end inside a via on a different known net is still a short', () => {
+  const design = (viaNet?: string): PcbDesign =>
+    pcb({
+      tracks: [track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 10, 'top', 'OUT')],
+      vias: [via({ x: 100, y: 100 }, 20, 30, viaNet), via({ x: 400, y: 100 }, 20, 30, 'OUT')],
+    })
+  assert.equal(findings(checkPcb(design('OUT'), RULES), 'via-track-clearance').length, 0)
+  const conflict = findings(checkPcb(design('GND'), RULES), 'via-track-clearance')
+  assert.equal(conflict.length, 1)
+  assert.equal(conflict[0]?.track, 'T1')
+  assert.match(conflict[0]?.message ?? '', /track T1 is -?\d/)
+  // An unknown net on one side keeps the conservative connection exemption.
+  assert.equal(findings(checkPcb(design(), RULES), 'via-track-clearance').length, 0)
+})
+
 test('rectangular pad clearance is exact edge to edge', () => {
   const RECT_RULES: PcbRules = { minClearance: 10, minDrill: 12, minWidth: 6 }
   const routeToPad = (padY: number): PcbDesign =>
@@ -378,9 +421,23 @@ test('every reported rule is documented in the catalogue', () => {
       track('T3', { x: 250, y: 0 }, { x: 250, y: 200 }),
       track('T4', { x: 900, y: 300 }, { x: 1200, y: 300 }),
     ],
-    vias: [via({ x: 100, y: 100 }, 10)],
+    vias: [
+      via({ x: 100, y: 100 }, 10),
+      via({ x: 120, y: 100 }),
+      via({ x: 250, y: 120 }),
+      via({ x: 1100, y: 100 }),
+    ],
     footprints: [
-      { ref: 'U1', at: { x: 0, y: 0 }, pads: [pad('1', { x: 250, y: 130 }, { w: 10, h: 10 })] },
+      {
+        ref: 'U1',
+        at: { x: 0, y: 0 },
+        pads: [
+          pad('1', { x: 250, y: 130 }, { w: 10, h: 10 }, 'top', 'rect', undefined, {
+            throughHole: true,
+            drill: 6,
+          }),
+        ],
+      },
     ],
   })
   const result = checkPcb(messy, { minClearance: 12, minDrill: 12, minWidth: 6 })
@@ -404,10 +461,10 @@ test('same-net tracks may touch on one layer', () => {
       track('T2', { x: 100, y: 110 }, { x: 400, y: 110 }, 10, 'top', 'OUT'),
     ],
     vias: [
-      via({ x: 100, y: 100 }),
-      via({ x: 400, y: 100 }),
-      via({ x: 100, y: 110 }),
-      via({ x: 400, y: 110 }),
+      via({ x: 100, y: 100 }, 20, 30, 'OUT'),
+      via({ x: 400, y: 100 }, 20, 30, 'OUT'),
+      via({ x: 100, y: 110 }, 20, 30, 'OUT'),
+      via({ x: 400, y: 110 }, 20, 30, 'OUT'),
     ],
   })
   const result = checkPcb(design, RULES)
@@ -423,10 +480,10 @@ test('different-net tracks touching is still a short', () => {
       track('T2', { x: 100, y: 110 }, { x: 400, y: 110 }, 10, 'top', 'GND'),
     ],
     vias: [
-      via({ x: 100, y: 100 }),
-      via({ x: 400, y: 100 }),
-      via({ x: 100, y: 110 }),
-      via({ x: 400, y: 110 }),
+      via({ x: 100, y: 100 }, 20, 30, 'OUT'),
+      via({ x: 400, y: 100 }, 20, 30, 'OUT'),
+      via({ x: 100, y: 110 }, 20, 30, 'OUT'),
+      via({ x: 400, y: 110 }, 20, 30, 'OUT'),
     ],
   })
   const result = checkPcb(design, RULES)
@@ -440,10 +497,10 @@ test('same-net tracks may run closer than the clearance limit', () => {
       track('T2', { x: 100, y: 117 }, { x: 400, y: 117 }, 10, 'top', 'OUT'),
     ],
     vias: [
-      via({ x: 100, y: 100 }),
-      via({ x: 400, y: 100 }),
-      via({ x: 100, y: 117 }),
-      via({ x: 400, y: 117 }),
+      via({ x: 100, y: 100 }, 20, 30, 'OUT'),
+      via({ x: 400, y: 100 }, 20, 30, 'OUT'),
+      via({ x: 100, y: 117 }, 20, 30, 'OUT'),
+      via({ x: 400, y: 117 }, 20, 30, 'OUT'),
     ],
   })
   // Copper gap is 7 ticks, below the 8 tick minimum, but both nets are known
@@ -505,4 +562,126 @@ test('a track may run close to a pad on its own net', () => {
   // A different or unknown pad net keeps the conservative clearance check.
   assert.equal(findings(checkPcb(routed('GND'), RECT_RULES), 'track-pad-clearance').length, 1)
   assert.equal(findings(checkPcb(routed(), RECT_RULES), 'track-pad-clearance').length, 1)
+})
+
+test('via clearance and board bounds obey same-net rules and stay conservative when unknown', () => {
+  const offBoard = checkPcb(pcb({ vias: [via({ x: -1, y: 100 })] }), RULES)
+  assert.equal(findings(offBoard, 'via-off-board').length, 1)
+
+  // Two vias radius 15 each (30 total): gap at 38 ticks is 8 == minClearance, at 37 is 7.
+  const clearVias = checkPcb(
+    pcb({ vias: [via({ x: 100, y: 100 }, 20, 30, 'A'), via({ x: 138, y: 100 }, 20, 30, 'B')] }),
+    RULES,
+  )
+  assert.equal(findings(clearVias, 'via-clearance').length, 0)
+
+  const tightVias = checkPcb(
+    pcb({ vias: [via({ x: 100, y: 100 }, 20, 30, 'A'), via({ x: 137, y: 100 }, 20, 30, 'B')] }),
+    RULES,
+  )
+  assert.equal(findings(tightVias, 'via-clearance').length, 1)
+
+  const sameNetVias = checkPcb(
+    pcb({ vias: [via({ x: 100, y: 100 }, 20, 30, 'OUT'), via({ x: 120, y: 100 }, 20, 30, 'OUT')] }),
+    RULES,
+  )
+  assert.equal(findings(sameNetVias, 'via-clearance').length, 0)
+
+  const viaNearTrack = (viaNet?: string): PcbDesign =>
+    pcb({
+      tracks: [track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 10, 'top', 'OUT')],
+      vias: [
+        via({ x: 100, y: 100 }, 20, 30, 'OUT'),
+        via({ x: 400, y: 100 }, 20, 30, 'OUT'),
+        via({ x: 250, y: 127 }, 20, 30, viaNet),
+      ],
+    })
+  // Distance 27 - 15 (via radius) - 5 (track half width) = 7 < 8.
+  assert.equal(findings(checkPcb(viaNearTrack('GND'), RULES), 'via-track-clearance').length, 1)
+  assert.equal(findings(checkPcb(viaNearTrack(), RULES), 'via-track-clearance').length, 1)
+  assert.equal(findings(checkPcb(viaNearTrack('OUT'), RULES), 'via-track-clearance').length, 0)
+
+  const viaNearPad = (viaNet?: string): PcbDesign =>
+    pcb({
+      vias: [via({ x: 250, y: 132 }, 20, 30, viaNet)],
+      footprints: [
+        {
+          ref: 'U1',
+          at: { x: 0, y: 0 },
+          pads: [pad('1', { x: 250, y: 100 }, { w: 20, h: 20 }, 'top', 'rect', 'OUT')],
+        },
+      ],
+    })
+  // Distance 32 - 15 (via radius) - 10 (pad half height) = 7 < 8.
+  assert.equal(findings(checkPcb(viaNearPad('GND'), RULES), 'via-pad-clearance').length, 1)
+  assert.equal(findings(checkPcb(viaNearPad(), RULES), 'via-pad-clearance').length, 1)
+  assert.equal(findings(checkPcb(viaNearPad('OUT'), RULES), 'via-pad-clearance').length, 0)
+})
+
+test('pad drills below the minimum are reported, equal is allowed', () => {
+  const withPad = (hole: { throughHole?: boolean; drill?: number }) =>
+    pcb({
+      footprints: [
+        {
+          ref: 'U1',
+          at: { x: 0, y: 0 },
+          pads: [pad('1', { x: 100, y: 100 }, { w: 20, h: 20 }, 'top', 'rect', undefined, hole)],
+        },
+      ],
+    })
+
+  const exact = checkPcb(withPad({ throughHole: true, drill: RULES.minDrill }), RULES)
+  assert.equal(findings(exact, 'pad-drill-too-small').length, 0)
+
+  const small = checkPcb(withPad({ throughHole: true, drill: RULES.minDrill - 1 }), RULES)
+  const issues = findings(small, 'pad-drill-too-small')
+  assert.equal(issues.length, 1)
+  assert.equal(issues[0]?.ref, 'U1')
+  assert.equal(issues[0]?.pad, '1')
+  assert.match((issues[0] as { message: string }).message, /below the 12 ticks? minimum/)
+
+  // Only a declared drill is checked; a surface-mount pad has none.
+  assert.equal(findings(checkPcb(withPad({}), RULES), 'pad-drill-too-small').length, 0)
+})
+
+test('a through-hole pad is copper on both layers for clearance and connectivity', () => {
+  const RECT_RULES: PcbRules = { minClearance: 10, minDrill: 12, minWidth: 6 }
+  const routeUnder = (hole: { throughHole?: boolean }) =>
+    pcb({
+      tracks: [track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 10, 'bottom')],
+      vias: [via({ x: 100, y: 100 }), via({ x: 400, y: 100 })],
+      footprints: [
+        {
+          ref: 'U1',
+          at: { x: 0, y: 0 },
+          pads: [pad('1', { x: 250, y: 124 }, { w: 20, h: 20 }, 'top', 'rect', undefined, hole)],
+        },
+      ],
+    })
+  // Pad top edge 114, bottom track copper edge 105: a 9 tick gap fails.
+  const through = checkPcb(routeUnder({ throughHole: true }), RECT_RULES)
+  assert.equal(findings(through, 'track-pad-clearance').length, 1)
+  // A surface-mount pad declared on top has no copper to clear on bottom.
+  const smd = checkPcb(routeUnder({}), RECT_RULES)
+  assert.equal(findings(smd, 'track-pad-clearance').length, 0)
+
+  const endInPad = (hole: { throughHole?: boolean }) =>
+    pcb({
+      tracks: [track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 10, 'bottom')],
+      vias: [via({ x: 100, y: 100 })],
+      footprints: [
+        {
+          ref: 'U1',
+          at: { x: 0, y: 0 },
+          pads: [pad('1', { x: 400, y: 100 }, { w: 30, h: 30 }, 'top', 'rect', undefined, hole)],
+        },
+      ],
+    })
+  // The bottom track ends inside the through hole, so it is connected.
+  assert.equal(
+    findings(checkPcb(endInPad({ throughHole: true }), RULES), 'track-dangling').length,
+    0,
+  )
+  // The same end inside a top-only pad is still dangling.
+  assert.equal(findings(checkPcb(endInPad({}), RULES), 'track-dangling').length, 1)
 })

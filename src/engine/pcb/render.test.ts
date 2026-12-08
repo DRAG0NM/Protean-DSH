@@ -101,3 +101,43 @@ test('drawing order does not depend on document array order', () => {
   reordered.vias.reverse()
   assert.equal(renderPcbSvg(design), renderPcbSvg(reordered))
 })
+
+test('a through-hole pad has copper on both layers and a drilled hole on top', () => {
+  const through = board({
+    footprints: [
+      {
+        ref: 'J1',
+        at: { x: 100, y: 100 },
+        pads: [
+          {
+            id: '1',
+            at: { x: 0, y: 0 },
+            size: { w: 20, h: 20 },
+            layer: 'top',
+            shape: 'rect',
+            throughHole: true,
+            drill: 10,
+          },
+        ],
+      },
+    ],
+  })
+  const svg = renderPcbSvg(through)
+  // The same pad is drawn once per layer...
+  const pads = svg.match(/<rect class="pad"[^>]*data-pad="1"/g) ?? []
+  assert.equal(pads.length, 2)
+  assert.match(svg, /<g class="bottom-pads"[^>]*data-layer="bottom">[\s\S]*?data-pad="1"/)
+  assert.match(svg, /<g class="top-pads"[^>]*data-layer="top">[\s\S]*?data-pad="1"/)
+  // ...and the drill is a background-coloured circle above the top copper.
+  assert.match(svg, /<circle class="pad-drill"[^>]*cx="100" cy="100" r="5" fill="#fbfaf6"/)
+  const drillAt = svg.indexOf('class="pad-drill"')
+  const topPadsAt = svg.indexOf('class="top-pads"')
+  assert.ok(drillAt > topPadsAt, 'the drill must be drawn after the top pads')
+
+  // A through hole with no declared drill is copper only; the old surface-
+  // mount rendering keeps its exact output with no drill at all.
+  const noDrill = structuredClone(through)
+  delete noDrill.footprints[0]?.pads[0]?.drill
+  assert.ok(!renderPcbSvg(noDrill).includes('pad-drill'))
+  assert.ok(!renderPcbSvg(design).includes('pad-drill'))
+})

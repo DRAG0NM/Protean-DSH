@@ -26,6 +26,10 @@ export interface PackagePad {
   size: PcbPadSize
   layer: PcbLayer
   shape: PadShape
+  /** True for a plated through hole, whose copper spans both layers. */
+  throughHole?: boolean
+  /** Finished drill diameter in ticks; only meaningful with a through hole. */
+  drill?: number
 }
 
 export interface PackageDef {
@@ -39,15 +43,29 @@ function pad(at: Point, w: number, h: number): PackagePad {
 }
 
 /**
+ * A through-hole pad: same copper rectangle, plus the hole the drill makes.
+ * The drill defaults to 40 mil (4 ticks), a legal plated hole above the DRC's
+ * 30 mil minimum, so the library never ships a package its own rules reject.
+ */
+function holePad(at: Point, w: number, h: number, drill = 4): PackagePad {
+  return { ...pad(at, w, h), throughHole: true, drill }
+}
+
+/**
  * Dual-inline style layout: the left column runs top to bottom, then the right
  * column repeats the same rows. This is also the pin order of the schematic's
  * DIP symbols, so pad ids line up with pins without extra bookkeeping.
  */
-function dualInline(halfWidth: number, rows: number[], w: number, h: number): PackagePad[] {
-  return [
-    ...rows.map((y) => pad({ x: -halfWidth, y }, w, h)),
-    ...rows.map((y) => pad({ x: halfWidth, y }, w, h)),
-  ]
+function dualInline(
+  halfWidth: number,
+  rows: number[],
+  w: number,
+  h: number,
+  drill?: number,
+): PackagePad[] {
+  const make = (y: number, x: number): PackagePad =>
+    drill === undefined ? pad({ x, y }, w, h) : holePad({ x, y }, w, h, drill)
+  return [...rows.map((y) => make(y, -halfWidth)), ...rows.map((y) => make(y, halfWidth))]
 }
 
 function define(name: string, title: string, pads: PackagePad[]): PackageDef {
@@ -65,16 +83,16 @@ function define(name: string, title: string, pads: PackagePad[]): PackageDef {
  * 50 mil cannot be centred symmetrically on the integer tick grid.
  */
 export const PACKAGES: Record<string, PackageDef> = {
-  'DIP-8': define('DIP-8', '8-pin DIP', dualInline(15, [-15, -5, 5, 15], 6, 6)),
+  'DIP-8': define('DIP-8', '8-pin DIP', dualInline(15, [-15, -5, 5, 15], 6, 6, 4)),
   'DIP-14': define(
     'DIP-14',
     '14-pin DIP',
-    dualInline(15, [-30, -20, -10, 0, 10, 20, 30], 6, 6),
+    dualInline(15, [-30, -20, -10, 0, 10, 20, 30], 6, 6, 4),
   ),
   'DIP-16': define(
     'DIP-16',
     '16-pin DIP',
-    dualInline(15, [-35, -25, -15, -5, 5, 15, 25, 35], 6, 6),
+    dualInline(15, [-35, -25, -15, -5, 5, 15, 25, 35], 6, 6, 4),
   ),
   'SOIC-8': define('SOIC-8', '8-pin SOIC', dualInline(12, [-8, -3, 2, 7], 6, 2)),
   'SOT-23': define('SOT-23', 'SOT-23 transistor', [
@@ -91,13 +109,13 @@ export const PACKAGES: Record<string, PackageDef> = {
     pad({ x: 4, y: 0 }, 4, 5),
   ]),
   'THT-2': define('THT-2', '2-pin through hole', [
-    pad({ x: -5, y: 0 }, 6, 6),
-    pad({ x: 5, y: 0 }, 6, 6),
+    holePad({ x: -5, y: 0 }, 6, 6),
+    holePad({ x: 5, y: 0 }, 6, 6),
   ]),
   'TO-92': define('TO-92', 'TO-92 transistor', [
-    pad({ x: -5, y: -3 }, 5, 5),
-    pad({ x: 0, y: 3 }, 5, 5),
-    pad({ x: 5, y: -3 }, 5, 5),
+    holePad({ x: -5, y: -3 }, 5, 5),
+    holePad({ x: 0, y: 3 }, 5, 5),
+    holePad({ x: 5, y: -3 }, 5, 5),
   ]),
 }
 
@@ -115,7 +133,16 @@ const SYMBOL_PACKAGES: Readonly<Record<string, string | null>> = {
   SW_PUSH: 'THT-2',
   NE555: 'DIP-8',
   '74HC00': 'DIP-14',
+  '74HC02': 'DIP-14',
+  '74HC04': 'DIP-14',
+  '74HC08': 'DIP-14',
+  '74HC32': 'DIP-14',
   '74HC74': 'DIP-14',
+  '74HC86': 'DIP-14',
+  '74HC138': 'DIP-16',
+  '74HC161': 'DIP-16',
+  '74HC595': 'DIP-16',
+  CLOCK: null,
   LOGICSTATE: null,
   LOGICPROBE: null,
   PWR_VCC: null,
@@ -156,14 +183,16 @@ export function getPackage(name: string): PackageDef {
  * imports without a library entry.
  */
 export function packageForSymbol(symbol: string): string | null {
-  const name = String(symbol ?? '')
-  if (Object.hasOwn(SYMBOL_PACKAGES, name)) return SYMBOL_PACKAGES[name] ?? null
+  let canonical: string
   let pins: number
   try {
-    pins = getSymbol(name).pins.length
+    const def = getSymbol(String(symbol ?? ''))
+    canonical = def.name
+    pins = def.pins.length
   } catch {
     return null
   }
+  if (Object.hasOwn(SYMBOL_PACKAGES, canonical)) return SYMBOL_PACKAGES[canonical] ?? null
   // A one-pin symbol is a stimulus or flag, not a part with a land pattern.
   if (pins < 2) return null
   if (pins === 2) return 'THT-2'
@@ -198,6 +227,10 @@ export function footprintFor(
     size: { w: packagePad.size.w, h: packagePad.size.h },
     layer: packagePad.layer,
     shape: packagePad.shape,
+    // Through-hole fields are optional: a surface-mount package keeps the
+    // exact pad shape it had before the flag existed.
+    ...(packagePad.throughHole === undefined ? {} : { throughHole: packagePad.throughHole }),
+    ...(packagePad.drill === undefined ? {} : { drill: packagePad.drill }),
   }))
   return { ref, at: origin, pads }
 }

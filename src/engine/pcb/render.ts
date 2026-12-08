@@ -114,6 +114,16 @@ function renderPad(pad: PcbPad, at: Point, color: string, ref: string): string {
   return `<rect class="pad" data-layer="${escapeXml(pad.layer)}" data-ref="${escapeXml(ref)}" data-pad="${escapeXml(pad.id)}" x="${at.x - width / 2}" y="${at.y - height / 2}" width="${width}" height="${height}" fill="${color}" />`
 }
 
+/**
+ * The drilled hole of a through-hole pad, drawn after both copper layers so it
+ * reads as a hole through the board rather than a dot on the bottom copper.
+ */
+function renderPadDrill(pad: PcbPad, at: Point, ref: string, color: string): string | null {
+  const radius = Math.max(0, number(pad.drill) / 2)
+  if (radius <= 0) return null
+  return `<circle class="pad-drill" data-ref="${escapeXml(ref)}" data-pad="${escapeXml(pad.id)}" cx="${at.x}" cy="${at.y}" r="${radius}" fill="${color}" />`
+}
+
 function renderVia(via: PcbVia, theme: PcbTheme, index: number): string {
   const at = coordinate(via.at)
   const padRadius = Math.max(0, number(via.pad) / 2)
@@ -175,7 +185,9 @@ export function renderPcbSvg(pcb: PcbDesign, options: PcbRenderOptions = {}): st
       'bottom',
       'bottom-pads',
       resolvedPads
-        .filter((entry) => entry.pad.layer === 'bottom')
+        // A through-hole pad's copper exists on both layers, so it is drawn in
+        // each layer group at that layer's colour.
+        .filter((entry) => entry.pad.layer === 'bottom' || entry.pad.throughHole === true)
         .map((entry) => renderPad(entry.pad, entry.at, theme.bottomPad, entry.ref)),
     ),
   )
@@ -193,10 +205,18 @@ export function renderPcbSvg(pcb: PcbDesign, options: PcbRenderOptions = {}): st
       'top',
       'top-pads',
       resolvedPads
-        .filter((entry) => entry.pad.layer === 'top')
+        .filter((entry) => entry.pad.layer === 'top' || entry.pad.throughHole === true)
         .map((entry) => renderPad(entry.pad, entry.at, theme.topPad, entry.ref)),
     ),
   )
+
+  // Drills go above the top copper: a through hole is a void through the
+  // board, not a copper feature of the bottom layer.
+  for (const entry of resolvedPads) {
+    if (entry.pad.throughHole !== true) continue
+    const drill = renderPadDrill(entry.pad, entry.at, entry.ref, theme.background)
+    if (drill) content.push(drill)
+  }
 
   const orderedVias = [...vias].sort(
     (a, b) =>

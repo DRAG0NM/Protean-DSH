@@ -226,6 +226,15 @@ test('rounding never leaves negative zero in the document', () => {
   assert.ok(Object.is(canonical.vias[0].at.y, 0))
 })
 
+test('via net is preserved when present and omitted when absent', () => {
+  const withoutNet = canonicalizePcb(pcb({ vias: [via({ x: 100, y: 100 })] }))
+  assert.equal('net' in withoutNet.vias[0], false)
+
+  const withNet = canonicalizePcb(pcb({ vias: [{ ...via({ x: 100, y: 100 }), net: 'VCC' }] }))
+  assert.equal(withNet.vias[0].net, 'VCC')
+  assert.equal(serializePcb(parsePcb(serializePcb(withNet))), serializePcb(withNet))
+})
+
 test('pads resolve from footprint offsets to board coordinates', () => {
   const footprint = {
     ref: 'U1',
@@ -371,4 +380,171 @@ test('resolved pads carry the net', () => {
   const pads = listPads(pcb({ footprints: [footprint] }))
   assert.equal(pads[0].net, 'VCC')
   assert.equal(resolvePad(footprint, footprint.pads[0]).net, 'VCC')
+})
+
+test('throughHole and drill are validated when present', () => {
+  const padWith = (fields: Record<string, unknown>): PcbPad => ({
+    id: '1',
+    at: { x: 0, y: 0 },
+    size: { w: 10, h: 10 },
+    layer: 'top',
+    shape: 'rect',
+    ...fields,
+  })
+  const validate = (fields: Record<string, unknown>) =>
+    validatePcb(
+      pcb({
+        footprints: [{ ref: 'U1', at: { x: 0, y: 0 }, pads: [padWith(fields)] }],
+      }),
+    )
+
+  const wrongFlag = validate({ throughHole: 'yes' })
+  assert.equal(wrongFlag.ok, false)
+  assert.ok(wrongFlag.problems.some((problem) => problem.path === 'footprints[0].pads[0].throughHole'))
+
+  for (const drill of [0, -4, Number.NaN, Number.POSITIVE_INFINITY, '4']) {
+    const result = validate({ drill })
+    assert.equal(result.ok, false, `drill=${String(drill)} must be rejected`)
+    assert.ok(
+      result.problems.some((problem) => problem.path === 'footprints[0].pads[0].drill'),
+      `drill=${String(drill)} needs a path`,
+    )
+  }
+
+  const valid = validate({ throughHole: true, drill: 4 })
+  assert.deepEqual(valid, { ok: true, problems: [] })
+  // A surface-mount pad may still declare a drill; only its value is checked.
+  assert.deepEqual(validate({ drill: 4 }), { ok: true, problems: [] })
+})
+
+test('through-hole fields survive canonicalization only when declared', () => {
+  const footprint = (padFields: Record<string, unknown>) => ({
+    ref: 'U1',
+    at: { x: 100, y: 100 },
+    pads: [
+      {
+        id: '1',
+        at: { x: 0, y: 0 },
+        size: { w: 20, h: 20 },
+        layer: 'top' as const,
+        shape: 'rect' as const,
+        ...padFields,
+      },
+    ],
+  })
+
+  const surface = canonicalizePcb(pcb({ footprints: [footprint({})] }))
+  assert.equal(Object.hasOwn(surface.footprints[0].pads[0], 'throughHole'), false)
+  assert.equal(Object.hasOwn(surface.footprints[0].pads[0], 'drill'), false)
+
+  const through = canonicalizePcb(pcb({ footprints: [footprint({ throughHole: true, drill: 4 })] }))
+  assert.equal(through.footprints[0].pads[0].throughHole, true)
+  assert.equal(through.footprints[0].pads[0].drill, 4)
+
+  // An explicit false is information too, so it is preserved verbatim.
+  const smd = canonicalizePcb(pcb({ footprints: [footprint({ throughHole: false })] }))
+  assert.equal(smd.footprints[0].pads[0].throughHole, false)
+
+  // Rounding normalizes a fractional drill to the tick grid.
+  const fractional = canonicalizePcb(pcb({ footprints: [footprint({ drill: 3.6 })] }))
+  assert.equal(fractional.footprints[0].pads[0].drill, 4)
+})
+
+test('a through-hole pad serializes without disturbing legacy bytes', () => {
+  // The exact canonical text of a pad-only document from before through holes
+  // existed. It must not gain the new keys or change formatting.
+  const legacy = pcb({
+    footprints: [
+      {
+        ref: 'R1',
+        at: { x: 100, y: 100 },
+        pads: [
+          { id: '1', at: { x: 0, y: 0 }, size: { w: 10, h: 10 }, layer: 'top', shape: 'rect' },
+        ],
+      },
+    ],
+  })
+  const expected = `{
+  "version": 1,
+  "board": {
+    "width": 1000,
+    "height": 800
+  },
+  "footprints": [
+    {
+      "ref": "R1",
+      "at": {
+        "x": 100,
+        "y": 100
+      },
+      "pads": [
+        {
+          "id": "1",
+          "at": {
+            "x": 0,
+            "y": 0
+          },
+          "size": {
+            "w": 10,
+            "h": 10
+          },
+          "layer": "top",
+          "shape": "rect"
+        }
+      ]
+    }
+  ],
+  "tracks": [],
+  "vias": []
+}
+`
+  assert.equal(serializePcb(legacy), expected)
+
+  const withHole = pcb({
+    footprints: [
+      {
+        ref: 'R1',
+        at: { x: 100, y: 100 },
+        pads: [
+          {
+            id: '1',
+            at: { x: 0, y: 0 },
+            size: { w: 10, h: 10 },
+            layer: 'top',
+            shape: 'rect',
+            throughHole: true,
+            drill: 4,
+          },
+        ],
+      },
+    ],
+  })
+  const text = serializePcb(withHole)
+  assert.ok(text.includes('"shape": "rect",\n          "throughHole": true,\n          "drill": 4'))
+  assert.equal(serializePcb(parsePcb(text)), text)
+})
+
+test('resolved pads carry through-hole fields only when declared', () => {
+  const footprint = {
+    ref: 'U1',
+    at: { x: 100, y: 200 },
+    pads: [
+      { id: '1', at: { x: 0, y: 0 }, size: { w: 10, h: 10 }, layer: 'top', shape: 'rect' },
+      {
+        id: '2',
+        at: { x: 20, y: 0 },
+        size: { w: 10, h: 10 },
+        layer: 'top',
+        shape: 'rect',
+        throughHole: true,
+        drill: 4,
+      },
+    ],
+  }
+  const [surface, through] = listPads(pcb({ footprints: [footprint] }))
+  assert.equal(surface && Object.hasOwn(surface, 'throughHole'), false)
+  assert.equal(surface && Object.hasOwn(surface, 'drill'), false)
+  assert.equal(through?.throughHole, true)
+  assert.equal(through?.drill, 4)
+  assert.equal(resolvePad(footprint, footprint.pads[1]).throughHole, true)
 })

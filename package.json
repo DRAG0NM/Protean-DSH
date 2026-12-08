@@ -58,9 +58,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test --test-isolation=none \"src/**/*.test.ts\"",
     "verify": "node scripts/smoke.js",
-    "verify:design": "node scripts/verify-design.js examples/nand/design.json examples/nand/testbench.json && node scripts/verify-design.js examples/toggle/design.json examples/toggle/testbench.json",
+    "verify:design": "node scripts/verify-design.js examples/nand/design.json examples/nand/testbench.json && node scripts/verify-design.js examples/toggle/design.json examples/toggle/testbench.json && node scripts/verify-design.js examples/half-adder/design.json examples/half-adder/testbench.json && node scripts/verify-design.js examples/counter/design.json examples/counter/testbench.json && node scripts/verify-design.js examples/decoder/design.json examples/decoder/testbench.json",
+    "verify:pack": "node scripts/verify-pack.js",
     "examples": "node scripts/make-examples.js",
-    "check": "tsc -p tsconfig.json --noEmit && node --test --test-isolation=none \"src/**/*.test.ts\" && tsc -p tsconfig.json && node scripts/smoke.js && node scripts/verify-design.js examples/nand/design.json examples/nand/testbench.json && node scripts/verify-design.js examples/toggle/design.json examples/toggle/testbench.json",
+    "check": "tsc -p tsconfig.json --noEmit && node --test --test-isolation=none \"src/**/*.test.ts\" && tsc -p tsconfig.json && node scripts/smoke.js && node scripts/verify-design.js examples/nand/design.json examples/nand/testbench.json && node scripts/verify-design.js examples/toggle/design.json examples/toggle/testbench.json && node scripts/verify-design.js examples/half-adder/design.json examples/half-adder/testbench.json && node scripts/verify-design.js examples/counter/design.json examples/counter/testbench.json && node scripts/verify-design.js examples/decoder/design.json examples/decoder/testbench.json",
     "prepare": "tsc -p tsconfig.json",
     "serve": "node bin/protean-mcp.js"
   },

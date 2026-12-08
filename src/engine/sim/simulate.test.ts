@@ -5,6 +5,7 @@ import {
   addPart,
   addWire,
   compareNatural,
+  connectPins,
   createDesign,
   findPart,
   partPin,
@@ -309,4 +310,231 @@ test('a result with no diagnostics and a stable net reports no X or Z', () => {
   assert.equal(result.diagnostics.length, 0)
   assert.equal(result.nets.length, 1)
   assert.equal(result.nets[0]?.level, '1')
+})
+
+function poweredGate(symbol: string, outPin: string, inPins: string[]): Design {
+  let design = createDesign()
+  design = addPart(design, { symbol, at: { x: 500, y: 400 }, ref: 'U1' }).design
+  const vcc = addPart(design, { symbol: 'PWR_VCC', at: { x: 700, y: 0 } })
+  design = vcc.design
+  const gnd = addPart(design, { symbol: 'PWR_GND', at: { x: 300, y: 800 } })
+  design = gnd.design
+  design = connectPins(design, { ref: vcc.ref, pin: '1' }, { ref: 'U1', pin: '14' }).design
+  design = connectPins(design, { ref: gnd.ref, pin: '1' }, { ref: 'U1', pin: '7' }).design
+  inPins.forEach((pin, idx) => {
+    const target = pinPoint(design, 'U1', pin)
+    const st = addPart(design, { symbol: 'LOGICSTATE', at: { x: 100, y: target.y }, ref: `ST${idx + 1}` })
+    design = st.design
+    design = connectPins(design, { ref: st.ref, pin: '1' }, { ref: 'U1', pin }).design
+  })
+  const outTarget = pinPoint(design, 'U1', outPin)
+  const probe = addPart(design, { symbol: 'LOGICPROBE', at: { x: 100, y: outTarget.y }, ref: 'PR1' })
+  design = probe.design
+  design = connectPins(design, { ref: 'U1', pin: outPin }, { ref: probe.ref, pin: '1' }).design
+  return design
+}
+
+function levelOfPin(result: SimResult, ref: string, pin: string): LogicLevel {
+  const part = result.parts.find((entry) => entry.ref === ref)
+  assert.ok(part, `part ${ref} not simulated`)
+  const output = part.outputs.find((entry) => entry.pin === pin)
+  assert.ok(output, `output ${ref}.${pin} not found`)
+  return output.level
+}
+
+test('74HC02, 74HC04, 74HC08, 74HC32 and 74HC86 simulate their truth tables', () => {
+  const inv = poweredGate('74HC04', '2', ['1'])
+  assert.equal(levelOfPin(simulate(inv, { states: { ST1: '0' } }), 'U1', '2'), '1')
+  assert.equal(levelOfPin(simulate(inv, { states: { ST1: '1' } }), 'U1', '2'), '0')
+
+  const norGate = poweredGate('74HC02', '1', ['2', '3'])
+  assert.equal(levelOfPin(simulate(norGate, { states: { ST1: '0', ST2: '0' } }), 'U1', '1'), '1')
+  assert.equal(levelOfPin(simulate(norGate, { states: { ST1: '1', ST2: '0' } }), 'U1', '1'), '0')
+
+  const andGate = poweredGate('74HC08', '3', ['1', '2'])
+  assert.equal(levelOfPin(simulate(andGate, { states: { ST1: '1', ST2: '1' } }), 'U1', '3'), '1')
+  assert.equal(levelOfPin(simulate(andGate, { states: { ST1: '1', ST2: '0' } }), 'U1', '3'), '0')
+
+  const orGate = poweredGate('74HC32', '3', ['1', '2'])
+  assert.equal(levelOfPin(simulate(orGate, { states: { ST1: '0', ST2: '0' } }), 'U1', '3'), '0')
+  assert.equal(levelOfPin(simulate(orGate, { states: { ST1: '0', ST2: '1' } }), 'U1', '3'), '1')
+
+  const xorGate = poweredGate('74HC86', '3', ['1', '2'])
+  assert.equal(levelOfPin(simulate(xorGate, { states: { ST1: '1', ST2: '0' } }), 'U1', '3'), '1')
+  assert.equal(levelOfPin(simulate(xorGate, { states: { ST1: '1', ST2: '1' } }), 'U1', '3'), '0')
+})
+
+/** A quad/hex package with its logic wired but no supply rails. */
+function gateWithoutRails(symbol: string, outPin: string, inPins: string[]): Design {
+  let design = createDesign()
+  design = addPart(design, { symbol, at: { x: 500, y: 400 }, ref: 'U1' }).design
+  inPins.forEach((pin, index) => {
+    const target = pinPoint(design, 'U1', pin)
+    const st = addPart(design, {
+      symbol: 'LOGICSTATE',
+      at: { x: 100, y: target.y },
+      ref: `ST${index + 1}`,
+    })
+    design = st.design
+    design = connectPins(design, { ref: st.ref, pin: '1' }, { ref: 'U1', pin }).design
+  })
+  const outTarget = pinPoint(design, 'U1', outPin)
+  const probe = addPart(design, { symbol: 'LOGICPROBE', at: { x: 100, y: outTarget.y }, ref: 'PR1' })
+  design = probe.design
+  design = connectPins(design, { ref: 'U1', pin: outPin }, { ref: probe.ref, pin: '1' }).design
+  return design
+}
+
+/** A powered package with only its output wired: every logic input floats. */
+function gateWithFloatingInputs(symbol: string, outPin: string): Design {
+  let design = createDesign()
+  design = addPart(design, { symbol, at: { x: 500, y: 400 }, ref: 'U1' }).design
+  const vcc = addPart(design, { symbol: 'PWR_VCC', at: { x: 700, y: 0 } })
+  design = vcc.design
+  const gnd = addPart(design, { symbol: 'PWR_GND', at: { x: 300, y: 800 } })
+  design = gnd.design
+  design = connectPins(design, { ref: vcc.ref, pin: '1' }, { ref: 'U1', pin: '14' }).design
+  design = connectPins(design, { ref: gnd.ref, pin: '1' }, { ref: 'U1', pin: '7' }).design
+  const outTarget = pinPoint(design, 'U1', outPin)
+  const probe = addPart(design, { symbol: 'LOGICPROBE', at: { x: 100, y: outTarget.y }, ref: 'PR1' })
+  design = probe.design
+  design = connectPins(design, { ref: 'U1', pin: outPin }, { ref: probe.ref, pin: '1' }).design
+  return design
+}
+
+/** The new combination packages, with the pin numbers their models use. */
+const NEW_GATES: ReadonlyArray<readonly [string, string, readonly string[]]> = [
+  ['74HC02', '1', ['2', '3']],
+  ['74HC04', '2', ['1']],
+  ['74HC08', '3', ['1', '2']],
+  ['74HC32', '3', ['1', '2']],
+  ['74HC86', '3', ['1', '2']],
+]
+
+test('the new combination packages drive X without supply rails', () => {
+  for (const [symbol, outPin, inPins] of NEW_GATES) {
+    const design = gateWithoutRails(symbol, outPin, [...inPins])
+    const result = simulate(design, { states: { ST1: '1', ST2: '1' } })
+    assert.equal(levelOfPin(result, 'U1', outPin), 'X', `${symbol} must drive X when unpowered`)
+    const unpowered = codesOf(result, 'unpowered-part')
+    assert.equal(unpowered.length, 1, `${symbol} must report exactly one unpowered part`)
+    assert.equal(unpowered[0]?.ref, 'U1')
+    assert.match(unpowered[0]?.message ?? '', /VCC pin 14/)
+    assert.match(unpowered[0]?.message ?? '', /GND pin 7/)
+  }
+})
+
+test('the new combination packages report floating inputs and drive X', () => {
+  for (const [symbol, outPin, inPins] of NEW_GATES) {
+    const result = simulate(gateWithFloatingInputs(symbol, outPin))
+    const floating = codesOf(result, 'floating-input')
+    for (const pin of inPins) {
+      assert.ok(
+        floating.some((entry) => entry.ref === 'U1' && entry.pin === pin),
+        `${symbol} pin ${pin} should be reported floating`,
+      )
+    }
+    assert.equal(levelOfPin(result, 'U1', outPin), 'X', `${symbol} must drive X for floating inputs`)
+  }
+})
+
+/** The 74HC138 output pins in ~Y0..~Y7 order. */
+const DECODER_PINS = ['15', '14', '13', '12', '11', '10', '9', '7'] as const
+
+/**
+ * A 74HC138 with all six inputs driven and, unless disabled, supply rails.
+ * `omitInput` leaves one control pin unwired so it reads Z.
+ */
+function decoderDesign(options: { power?: boolean; omitInput?: string } = {}): Design {
+  const power = options.power ?? true
+  let design = createDesign({ sheet: { width: 1600, height: 1600 } })
+  design = addPart(design, { symbol: '74HC138', at: { x: 600, y: 800 }, ref: 'U1' }).design
+  if (power) {
+    const vcc = addPart(design, { symbol: 'PWR_VCC', at: { x: 1000, y: 150 } })
+    design = vcc.design
+    const gnd = addPart(design, { symbol: 'PWR_GND', at: { x: 150, y: 1350 } })
+    design = gnd.design
+    design = connectPins(design, { ref: vcc.ref, pin: '1' }, { ref: 'U1', pin: '16' }).design
+    design = connectPins(design, { ref: gnd.ref, pin: '1' }, { ref: 'U1', pin: '8' }).design
+  }
+  const inputs: ReadonlyArray<readonly [string, string]> = [
+    ['ST_A', '1'],
+    ['ST_B', '2'],
+    ['ST_C', '3'],
+    ['ST_G2A', '4'],
+    ['ST_G2B', '5'],
+    ['ST_G1', '6'],
+  ]
+  for (const [ref, pin] of inputs) {
+    if (ref === options.omitInput) continue
+    const target = pinPoint(design, 'U1', pin)
+    design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 150, y: target.y }, ref }).design
+    design = connectPins(design, { ref, pin: '1' }, { ref: 'U1', pin }).design
+  }
+  return design
+}
+
+/** The enable levels a decoder needs, plus address bits A/B/C. */
+function decoderStates(overrides: Record<string, '0' | '1'> = {}): Record<string, '0' | '1'> {
+  return {
+    ST_G1: '1',
+    ST_G2A: '0',
+    ST_G2B: '0',
+    ST_A: '0',
+    ST_B: '0',
+    ST_C: '0',
+    ...overrides,
+  }
+}
+
+function decoderLevels(result: SimResult): LogicLevel[] {
+  return DECODER_PINS.map((pin) => levelOfPin(result, 'U1', pin))
+}
+
+test('74HC138 decodes all eight addresses with active-low outputs', () => {
+  const design = decoderDesign()
+  for (let address = 0; address < 8; address += 1) {
+    const states = decoderStates({
+      ST_A: address & 1 ? '1' : '0',
+      ST_B: address & 2 ? '1' : '0',
+      ST_C: address & 4 ? '1' : '0',
+    })
+    const result = simulate(design, { states })
+    assert.equal(result.converged, true, `address ${address} should converge`)
+    assert.equal(codesOf(result, 'floating-input').length, 0)
+    const expected = DECODER_PINS.map((_, index) => (index === address ? '0' : '1'))
+    assert.deepEqual(decoderLevels(result), expected, `address ${address}`)
+  }
+})
+
+test('74HC138 drives every output high when an enable input disables it', () => {
+  const design = decoderDesign()
+  for (const disable of [{ ST_G1: '0' }, { ST_G2A: '1' }, { ST_G2B: '1' }] as const) {
+    // Address 5 would select ~Y5, so a stale decode would be visible.
+    const states = decoderStates({ ST_A: '1', ST_B: '0', ST_C: '1', ...disable })
+    const result = simulate(design, { states })
+    assert.deepEqual(decoderLevels(result), ['1', '1', '1', '1', '1', '1', '1', '1'])
+  }
+})
+
+test('74HC138 reads X for an unknown address or enable, and when unpowered', () => {
+  const unknownAddress = simulate(decoderDesign({ omitInput: 'ST_A' }), {
+    states: decoderStates({ ST_B: '1' }),
+  })
+  assert.deepEqual(decoderLevels(unknownAddress), ['X', 'X', 'X', 'X', 'X', 'X', 'X', 'X'])
+  assert.ok(
+    codesOf(unknownAddress, 'floating-input').some(
+      (entry) => entry.ref === 'U1' && entry.pin === '1',
+    ),
+  )
+
+  const unknownEnable = simulate(decoderDesign({ omitInput: 'ST_G2A' }), {
+    states: decoderStates(),
+  })
+  assert.deepEqual(decoderLevels(unknownEnable), ['X', 'X', 'X', 'X', 'X', 'X', 'X', 'X'])
+
+  const unpowered = simulate(decoderDesign({ power: false }), { states: decoderStates() })
+  assert.deepEqual(decoderLevels(unpowered), ['X', 'X', 'X', 'X', 'X', 'X', 'X', 'X'])
+  assert.equal(codesOf(unpowered, 'unpowered-part').length, 1)
+  assert.equal(codesOf(unpowered, 'unpowered-part')[0]?.ref, 'U1')
 })

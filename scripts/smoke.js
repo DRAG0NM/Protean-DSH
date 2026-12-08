@@ -26,7 +26,7 @@ const run = async (name, args = {}) => {
   return await tool.run(args, context)
 }
 
-check('the catalogue is exported', tools.length >= 33, `${tools.length} tools`)
+check('the catalogue is exported', tools.length >= 40, `${tools.length} tools`)
 
 resetSessions()
 check('a new design opens', (await run('protean_new')).includes('empty schematic'))
@@ -94,6 +94,12 @@ const bench = await run('protean_testbench', {
 check('the testbench tool verifies expectations', /1 passed, 0 failed/.test(bench), bench.split('\n')[0])
 
 await run('protean_pcb_from_design')
+const ratsnestOpen = await run('protean_pcb_ratsnest')
+check(
+  'the ratsnest lists the open OUT flywire',
+  /2 unrouted flywire\(s\)/.test(ratsnestOpen) && /OUT R1\.2 -> R2\.1/.test(ratsnestOpen),
+  ratsnestOpen.split('\n')[0],
+)
 const pcbStatus = await run('protean_pcb_status')
 check('a pcb is built from the schematic', /\d+ footprint\(s\)/.test(pcbStatus), pcbStatus.split(';')[0])
 check('the package library is listed', /DIP-8/.test(await run('protean_package_list')))
@@ -103,13 +109,93 @@ const pcbRouted = await run('protean_pcb_route', {
   fromPad: '1',
   toRef: 'R1',
   toPad: '2',
+  allowVias: true,
 })
 check('the pcb router draws a track', pcbRouted.startsWith('Routed'), pcbRouted.split('.')[0])
+check('the pcb router reports via counts', /track segment\(s\) and \d+ via\(s\)/.test(pcbRouted), pcbRouted.split('.')[0])
 check('the session pcb passes its rule check', /error\(s\)/.test(await run('protean_pcb_check')))
 check('the pcb exports as json', JSON.parse(await run('protean_pcb_export')).version === 1)
 
+// Rebuild the board so the edit tools below start from clean copper.
+await run('protean_pcb_from_design')
+const pcbAll = await run('protean_pcb_route_all', { nets: '["OUT"]' })
+check('the pcb route-all tool spans a net', /Routed 1\/1 spanning edge\(s\)/.test(pcbAll), pcbAll.split('.')[0])
+const ratsnestPartial = await run('protean_pcb_ratsnest')
+check(
+  'the ratsnest reports the remaining GND flywire',
+  /1 fully connected; 1 unrouted flywire\(s\)/.test(ratsnestPartial),
+  ratsnestPartial.split('\n')[0],
+)
+const pcbAllNets = await run('protean_pcb_route_all')
+check('the pcb route-all finishes every net', /Routed 2\/2 spanning edge\(s\)/.test(pcbAllNets), pcbAllNets.split('.')[0])
+const ratsnestClosed = await run('protean_pcb_ratsnest')
+check(
+  'the ratsnest confirms a fully connected board',
+  /2 fully connected; 0 unrouted flywire\(s\)/.test(ratsnestClosed) &&
+    /every multi-pad net is fully connected/.test(ratsnestClosed),
+  ratsnestClosed.split('\n')[0],
+)
+
+const pcbMoved = await run('protean_pcb_move_footprint', { ref: 'R2', x: 405, y: 300 })
+check('the pcb footprint moves', pcbMoved.startsWith('Moved R2'), pcbMoved.split('.')[0])
+check('the pcb history reports the move', /PCB undo available: move R2/.test(await run('protean_pcb_status')))
+check('pcb undo steps back', (await run('protean_pcb_undo')).startsWith('Undid'))
+check('pcb redo steps forward', (await run('protean_pcb_redo')).startsWith('Redid'))
+check(
+  'the pcb footprint rotates',
+  /Rotated R2 by 180/.test(await run('protean_pcb_rotate_footprint', { ref: 'R2', rotation: 180 })),
+)
+check(
+  'the new pcb tools are registered',
+  [
+    'protean_pcb_move_footprint',
+    'protean_pcb_rotate_footprint',
+    'protean_pcb_route_all',
+    'protean_pcb_undo',
+    'protean_pcb_redo',
+  ].every((name) => byName.has(name)),
+)
+
 const placed = await run('protean_autoplace')
 check('auto placement runs', placed.includes('Placed 5 part'), placed.split('.')[0])
+
+// A 74HC138 imports as a DIP-16 of plated through holes, and one of its pads
+// can leave the footprint straight onto the bottom layer without a via.
+resetSessions()
+await run('protean_new', { width: 1600, height: 1600 })
+await run('protean_add_part', { symbol: '74HC138', x: 500, y: 800, ref: 'U1' })
+await run('protean_add_part', { symbol: 'SW_PUSH', x: 1200, y: 800, ref: 'SW1' })
+await run('protean_connect', { fromRef: 'U1', fromPin: '8', toRef: 'SW1', toPin: '1' })
+await run('protean_pcb_from_design', { columns: 2, pitch: 300 })
+const decoderBoard = JSON.parse(await run('protean_pcb_export'))
+const decoderU1 = decoderBoard.footprints.find((footprint) => footprint.ref === 'U1')
+check(
+  'the 74HC138 imports as 16 through-hole pads',
+  decoderU1?.pads.length === 16 && decoderU1.pads.every((pad) => pad.throughHole === true),
+  `${decoderU1?.pads.length ?? 0} pad(s)`,
+)
+const bottomRoute = await run('protean_pcb_route', {
+  fromRef: 'U1',
+  fromPad: '8',
+  toRef: 'SW1',
+  toPad: '1',
+  layer: 'bottom',
+})
+check(
+  'a through-hole pad routes from the bottom layer with no via',
+  /with [1-9]\d* track segment\(s\) and 0 via\(s\)/.test(bottomRoute),
+  bottomRoute.split('.')[0],
+)
+const bottomTracks = JSON.parse(await run('protean_pcb_export')).tracks
+check(
+  'the through-hole route stays on the bottom layer',
+  bottomTracks.length > 0 && bottomTracks.every((track) => track.layer === 'bottom'),
+  `${bottomTracks.length} track segment(s)`,
+)
+check(
+  'the routed through-hole net is fully connected',
+  /1 multi-pad net\(s\) fully connected/.test(await run('protean_pcb_status')),
+)
 
 const pcbDoc = JSON.stringify({
   version: 1,

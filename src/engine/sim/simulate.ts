@@ -27,8 +27,10 @@
 import { partSymbolName, type Design, type DesignPart } from '../design.ts'
 import { deriveNetlist, type Net } from '../nets.ts'
 import { compareNatural } from '../util.ts'
-import { nand, resolve, type LogicLevel, type ResolvedLevel } from './logic.ts'
+import { resolve, type LogicLevel, type ResolvedLevel } from './logic.ts'
 import {
+  driverInputs,
+  evaluateDriver,
   modelForSymbol,
   stimulusLevel,
   unsupportedOutputsFor,
@@ -185,16 +187,13 @@ export function simulate(design: Design, options: SimOptions = {}): SimResult {
           levelAt(current, netOfPin.get(pinKey(entry.ref, power.gnd))) === '0'
         : true
       for (const driver of entry.model.drivers) {
-        let level: LogicLevel
-        if (driver.kind === 'fixed') {
-          level = driver.level
-        } else if (driver.kind === 'stimulus') {
-          level = stimulusLevel(entry.part, states)
-        } else {
-          const inputA = levelAt(current, netOfPin.get(pinKey(entry.ref, driver.inputs[0])))
-          const inputB = levelAt(current, netOfPin.get(pinKey(entry.ref, driver.inputs[1])))
-          level = powered ? nand(inputA, inputB) : 'X'
-        }
+        const level = evaluateDriver(
+          driver,
+          entry.part,
+          (pin) => levelAt(current, netOfPin.get(pinKey(entry.ref, pin))),
+          powered,
+          states,
+        )
         outputs.set(pinKey(entry.ref, driver.output), level)
         const outputNet = netOfPin.get(pinKey(entry.ref, driver.output))
         if (outputNet !== undefined) {
@@ -210,7 +209,7 @@ export function simulate(design: Design, options: SimOptions = {}): SimResult {
   const seed: LogicLevel[][] = Array.from({ length: netCount }, () => [])
   for (const entry of modeled) {
     for (const driver of entry.model.drivers) {
-      if (driver.kind === 'nand') continue
+      if (driver.kind !== 'fixed' && driver.kind !== 'stimulus') continue
       const outputNet = netOfPin.get(pinKey(entry.ref, driver.output))
       if (outputNet === undefined) continue
       seed[outputNet].push(
@@ -272,8 +271,7 @@ export function simulate(design: Design, options: SimOptions = {}): SimResult {
   // Every gate input must be decided by a driver; Z means it floats.
   for (const entry of modeled) {
     for (const driver of entry.model.drivers) {
-      if (driver.kind !== 'nand') continue
-      for (const pin of driver.inputs) {
+      for (const pin of driverInputs(driver)) {
         const netIndex = netOfPin.get(pinKey(entry.ref, pin))
         if (levelAt(levels, netIndex) !== 'Z') continue
         if (netIndex === undefined) {
