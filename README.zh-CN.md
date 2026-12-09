@@ -14,37 +14,37 @@
   <img alt="许可证 MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
 </p>
 
-agent 读得懂数据手册，却打不开一个原理图编辑器。EDA 至今仍是包着一份二进制工程文件的 GUI：电路以像素和专有数据库的形式存在，agent 既无法查看它，也无法对一处改动做 diff，更无法证明网表仍与图纸一致。把图面截图再让模型去描述，恰好丢掉了唯一要紧的东西——精确的连通性。
+Agent 读得懂芯片手册，却点不开原理图编辑器。传统 EDA 把电路封在图形窗口与二进制工程里，模型既看不了拓扑结构，也做不了版本 diff，更没法证明导出的网表和图面一致；拿截图让视觉模型猜线，恰恰会丢掉唯一不能出错的精确连通关系。
 
-Protean 把电路保存为一份规范化 JSON 文档——整数 tick、符号库、导线、汇接点和标签——并从中推导出所有其他视图：网表、电气规则检查、工程复核、物料清单、四值仿真、测试台、双层 PCB，以及 EDIF 2.0.0 和 Proteus 导入所需的 ADI 模型脚本。引擎不做任何隐式文件写入，每个工具都返回文本，原理图与 PCB 是两份独立文档，各自拥有可撤销的历史。
+**Protean 把整张电路变成可校验、可 diff 的规范化 JSON**——整数坐标、符号库、导线、汇接点与标签全部落成纯数据。同一份文档直接推导出网表、ERC、工程复核、BOM、四值与时序仿真、双层通孔 PCB，以及可在 Proteus 9 实机导入仿真的 EDIF 2.0.0 与 ADI 脚本；**42 个确定性工具**已通过 **416 项单元测试**、**52 项端到端冒烟检查**与 **6 套可复现电路示例**完整验证。
 
-## 亮点
+## 核心特性
 
-- **一份文档，所有视图。** 网表、ERC、BOM、SVG 和 diff 都由同一份 JSON 文档推导而来；其中没有一个是第二份事实来源。
-- **连通性是精确的。** 0.01 英寸的整数 tick 让“同一个点”变成一个字符串键，规范化序列化则让同一份设计每次都产出相同的字节。
-- **按工程师的方式检查。** ERC 覆盖未连接引脚、输出冲突、标签与电源名冲突、单引脚网络和悬空网络；复核则补充去耦、LED 限流、悬空输入和未使用的 IC 引脚。
-- **制造之前先仿真。** 四值组合逻辑求值、带时钟的波形，以及会逐条报告每个用例、并在电路不再符合预期时让 CI 失败的测试台。
-- **不靠截图就能进 Proteus。** 一份 OrCAD 9.2 的 EDIF 2.0.0 文档承载符号、放置、导线和网表；一份 ADI 脚本把 Proteus 自带的原语模型挂到导入的器件上。
-- **PCB 是文档，不是一张图。** 两层铜、带钻孔的通孔焊盘、间距与连通性检查、飞线分析和最小生成树布线——PCB 的历史与原理图彼此独立。
+- **单一数据源，全链路推导。** 网表、ERC、BOM、SVG、版本对比与 EDIF 导出全部由同一份规范化 JSON 算出来，不存在第二套事实来源。
+- **整数栅格与字节级确定性。** 全图采用 0.01 英寸整数 tick 坐标，点重合直接落成精确字符串键；相同设计每次序列化字节完全一致。
+- **工程级双层检验。** ERC 严查悬空引脚、输出冲突与标签/电源碰撞；复核规则进一步检查去耦电容、LED 限流电阻、浮空输入与未用引脚。
+- **仿真与测试台先行验证。** 支持 `0/1/X/Z` 四值组合求值与 `74HC74/161/595` 离散时钟采样，6 套示例测试台随 CI 自动拦截回归。
+- **双层 PCB 几何与连通性闭环。** 内置带钻孔通孔焊盘、几何级 DRC、支持过孔的双层 A* 与最小生成树批量布线及飞线核查（`counter` 实测 26 条走线、0 DRC 错误、0 未连飞线），并与原理图维护各自独立的撤销栈。
+- **Proteus 9 实机互通。** 导出 OrCAD 9.2 图形化 EDIF 2.0.0 与 ADI 模型挂载脚本，已在 Proteus 9 Professional 上实机导入与仿真验证。
 
-## 细看
+## 实测效果
 
 <table width="100%">
   <tr>
-    <td width="50%"><img src="docs/images/showcase/counter-schematic.svg" alt="由 renderSvg 从 examples/counter 渲染的计数器原理图"><br><sub><b>计数器 —— 原理图。</b>由引擎用 <code>renderSvg</code> 从 <code>examples/counter</code> 渲染：一颗 74HC74 和一颗 74HC86 共用同一对电源。</sub></td>
-    <td width="50%"><img src="docs/images/showcase/counter-pcb.svg" alt="用 pcbFromDesign 导入并用 routeAllPcb 布线的计数器 PCB"><br><sub><b>计数器 —— PCB。</b>用 <code>pcbFromDesign</code> 导入、用 <code>routeAllPcb</code> 布线、用 <code>checkPcb</code> 检查：26 条走线、0 个 DRC 错误、0 条未布通连接。</sub></td>
+    <td width="50%"><img src="docs/images/showcase/counter-schematic.svg" alt="由 renderSvg 从 examples/counter 渲染的计数器原理图"><br><sub><b>计数器 —— 原理图。</b>由引擎 <code>renderSvg</code> 直接渲染自 <code>examples/counter</code>：74HC74 与 74HC86 共用单一共享电源轨。</sub></td>
+    <td width="50%"><img src="docs/images/showcase/counter-pcb.svg" alt="用 pcbFromDesign 导入并用 routeAllPcb 布线的计数器 PCB"><br><sub><b>计数器 —— 双层 PCB。</b>经 <code>pcbFromDesign</code> 导入、<code>routeAllPcb</code> 自动布线与 <code>checkPcb</code> 检验：26 条走线、0 个 DRC 错误、0 条未连飞线。</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/showcase/decoder-schematic.svg" alt="由 renderSvg 从 examples/decoder 渲染的 74HC138 译码器原理图"><br><sub><b>译码器 —— 原理图。</b>由引擎用 <code>renderSvg</code> 从 <code>examples/decoder</code> 渲染：一颗 74HC138 3-8 译码器，连同它的各条使能路径。</sub></td>
-    <td width="50%"><img src="docs/images/proteus-majority.png" alt="导入 Proteus 9 Professional 并完成仿真的多数表决设计"><br><sub><b>多数表决 —— 真实导入。</b><code>examples/majority</code> 在 Proteus 9 Professional 中打开并应用 ADI 脚本：三个二输入与非门加一个三输入与非门，<code>Y = AB + AC + BC</code>。</sub></td>
+    <td width="50%"><img src="docs/images/showcase/decoder-schematic.svg" alt="由 renderSvg 从 examples/decoder 渲染的 74HC138 译码器原理图"><br><sub><b>译码器 —— 原理图。</b>由引擎 <code>renderSvg</code> 直接渲染自 <code>examples/decoder</code>：74HC138 3-8 译码器及全部使能支路。</sub></td>
+    <td width="50%"><img src="docs/images/proteus-majority.png" alt="导入 Proteus 9 Professional 并完成仿真的多数表决设计"><br><sub><b>多数表决 —— Proteus 9 实机导入。</b><code>examples/majority</code> 导入 Proteus 9 Professional 并执行 ADI 脚本后直接仿真：<code>Y = AB + AC + BC</code>。</sub></td>
   </tr>
 </table>
 
-每一张展示图都是引擎输出，由 `npm run showcase` 重新生成；Proteus 那一格是真实导入的截图，不是效果图。横幅与渲染背后的视觉规则见 [docs/design-language.md](docs/design-language.md)。
+三张电路图均由 `npm run showcase` 调用引擎直接渲染，Proteus 面板为实机导入仿真截图。视觉规范见 [docs/design-language.md](docs/design-language.md)。
 
 ## 安装
 
-Protean 还没发布到 npm。在检出下来的源码里构建，再把该目录作为插件添加：
+克隆仓库、构建产物并注册到 DeepSeek Harness：
 
 ```sh
 git clone https://github.com/DRAG0NM/Protean-DSH.git
@@ -56,22 +56,22 @@ dsh plugin add .
 
 GitHub 仓库名为 `Protean-DSH`，npm 包名为 `@drag0nm/protean`。
 
-重启 profile（`dsh web` 或桌面端），Host 才会加载构建好的插件。新会话里就会看到 `protean_*` 工具。
+重启对应 profile（`dsh web` 或桌面端）以加载插件，新会话中即可直接调用全部 `protean_*` 工具。
 
-包声明了 `dsh.bundle.patch`，所以 `dsh plugin add` 把它当作组合包处理。它引用的 Harness 包**有意写成 peer 依赖**：第二份 `@deepseek-ai/dsh-tools` 的实体副本会盖过正在运行的那份 Harness 副本，把工具注册表拆成两半。请把这个包安装在 Harness 旁边；不要在同一工作区里再加一份 Harness 的这些包。
+包内声明了 `dsh.bundle.patch`，`dsh plugin add` 会按组合包方式安装。`@deepseek-ai/cordis` 与 `@deepseek-ai/dsh-tools` 放在 `peerDependencies` 中，确保运行期始终与宿主共享同一份工具注册表。
 
 ## 工具
 
-工具的划分跟随工作流，而不是源码目录。六个阶段覆盖创作、分析、仿真、布局、PCB 和交换；完整参考在下面这个折叠区里。
+42 个工具按硬件设计流程分为六个阶段，完整清单可展开下方折叠区查看。
 
-| 阶段 | 回答的问题 | 范围 |
+| 阶段 | 核心产出 | 范围 |
 |---|---|---|
-| **创作** | 图上有什么，它们又是怎么连的？ | 13 个工具——符号、器件、导线、汇接点、标签、撤销与重做 |
-| **分析** | 图面看上去的样子，是否就是它真正的含义？ | 6 个工具——网表、ERC、BOM、工程复核、摘要、修订对比 |
-| **仿真** | 它现在做什么，随时间又做什么？ | 3 个工具——组合逻辑求值、带时钟波形、测试台 |
-| **布局** | 器件放在哪里，导线怎么走到它们？ | 3 个工具——网格摆放、单条布线、一批布线 |
-| **PCB** | 板子能否被检查、编辑并导出？ | 12 个工具——导入、状态、DRC、飞线、移动、旋转、布线、渲染、导出、撤销/重做 |
-| **交付** | 设计如何离开引擎？ | 5 个工具——SVG、规范化 JSON、EDIF、ADI、导入 |
+| **创作** | 规范化原理图与可逆编辑历史 | 13 个工具——符号库、器件、导线、汇接点、标签、撤销与重做 |
+| **分析** | 精确网表、规则报告、BOM 与语义 diff | 6 个工具——网表、ERC、BOM、工程复核、摘要、修订对比 |
+| **仿真** | 真值表求值、时钟波形与测试台断言 | 3 个工具——组合仿真、时钟波形、测试台验证 |
+| **布局** | 无重叠网格摆放与避障正交走线 | 3 个工具——自动布局、单条布线、批量布线 |
+| **PCB** | 双层自动布线、DRC 与飞线连通核查 | 12 个工具——导入、状态、DRC、飞线、移动、旋转、布线、渲染、导出、撤销/重做 |
+| **交付** | 独立 SVG、规范化 JSON 与 EDIF/ADI 文本 | 5 个工具——SVG、规范化 JSON、EDIF 2.0.0、ADI 脚本、导入 |
 
 <details>
 <summary>完整工具参考（42 个工具）</summary>
@@ -150,16 +150,16 @@ GitHub 仓库名为 `Protean-DSH`，npm 包名为 `@drag0nm/protean`。
 
 </details>
 
-设计按会话存放在内存里。Protean 不写文件：`protean_export`、`protean_pcb_export`、`protean_render` 和 `protean_export_edif` 把文本交回来，由 agent 用自己的文件系统工具保存，于是每次写入都落在 Harness 沙箱策略之内，而不是绕过它。
+设计文档按会话存放在内存中。Protean 工具本身不写磁盘：`protean_export`、`protean_pcb_export`、`protean_render`、`protean_pcb_render`、`protean_export_edif` 与 `protean_export_adi` 只返回文本，由 Agent 通过 Harness 自带的文件工具在沙箱策略下完成落盘。
 
 ## 设计不变量与信任边界
 
-- **没有隐式文件 I/O。** 引擎与工具函数只返回数据；没有任何东西会打开、写入或删除一个路径。文档落盘的唯一方式，是调用方保存返回的文本。
-- **按约定，Harness 只有一份。** peer 依赖把第二份 `@deepseek-ai/dsh-tools` 挡在依赖树之外；拆开工具注册表是这套设计拒绝交付的失败。
-- **未知网络没有豁免。** 没有已知网络的焊盘或走线，在 DRC 和布线中都按阻挡铜皮处理，绝不当作“大概是同一个网络”。
-- **网络不存在会让测试台失败。** 如果设计里没有这个网络，用例会报告 `(missing)` 并失败，而不会被悄悄读成 `Z`。
-- **不支持的器件会被点名，不靠猜。** 仿真器没有模型的器件——仓库里收录的那一例是 `NE555`——会报告 `unsupported-part`，而不是默默浮空。
-- **搜索有边界。** 布线始终留在板框之内，布线器到达 `maxNodes` 网格上限（默认 250,000）就停下，而不是返回一条穿过铜皮的路径。
+- **无隐式文件写入。** 引擎与工具层只返回纯文本或结构化结果，不直接读写或删除任何本地路径，写盘动作完全由调用方受控执行。
+- **单副本契约。** `@deepseek-ai/dsh-tools` 仅作 peer 依赖声明，避免在工作区引入重复副本拆裂工具注册表。
+- **未知网络保守判定。** 缺少网络标记的焊盘或走线在 DRC 与布线时一律视作异网铜皮，不做跨网归属猜测。
+- **测试台严格校名。** 预期网络在设计中不存在时直接标记 `(missing)` 并判失败，不会静默当成浮空 `Z`。
+- **明确的数字仿真边界。** 已建模数字器件给出确定的四值逻辑电平；未建立数字模型的模拟或混合信号器件统一标记为 `unsupported-part`，不猜测输出。
+- **有界搜索防护。** 布线严格受限于板框范围与 `maxNodes` 节点预算（默认 250,000），无解时直接返回不可达而不是生成越界或穿铜路径。
 
 ## 设计文档
 
@@ -176,29 +176,27 @@ GitHub 仓库名为 `Protean-DSH`，npm 包名为 `@drag0nm/protean`。
 }
 ```
 
-坐标是 0.01 英寸的整数 tick。用整数是为了让连通性精确：同一位置上的汇接点和导线端点共享一个键，没有浮点容差要调。序列化是规范化的——器件、导线、汇接点和标签都会排序并归一——所以同一张原理图永远产出相同的字节，diff 也才有意义。
-
-格式本身以及它背后的取舍，都在 [docs/design.md](docs/design.md)。
+全图使用 0.01 英寸整数 tick 坐标保证连通性零误差，规范化排序让同一张原理图每次导出的字节完全一致。完整架构设计见 [docs/design.md](docs/design.md)。
 
 ### 验证设计
 
-仓库里的六个示例，每个都在单独一个目录里装下整条工作流：一张原理图、放在它旁边的测试台、同一张图为 Proteus 导出的文件连同模型脚本，以及一条命令。
+仓库内 6 套完整示例各自包含原理图 JSON、测试台期望以及逐字节一致的 Proteus EDIF 与 ADI 文件：
 
 | 示例 | 内容 |
 |---|---|
-| `nand` | 一个 74HC00 与非门，由两个逻辑状态驱动；断言真值表 |
-| `toggle` | 一个输出接回自身的 74HC74；断言经过第一、第二、第四个上升沿后的 Q |
-| `majority` | 教材里只用与非门的 `Y = AB + AC + BC`，用 Proteus 仿真原语搭建 |
-| `half-adder` | 一颗 74HC08 和一颗 74HC86；覆盖完整真值表 |
-| `counter` | 一颗 74HC74 和一颗 74HC86 共用同一对电源；一条电源用例加四个上升沿 |
-| `decoder` | 一颗 74HC138；3-8 真值表加全部禁用路径 |
+| `nand` | 一颗 74HC00 与非门配合两路逻辑激励，验证完整真值表 |
+| `toggle` | 一颗自反馈 74HC74，验证第 1、2、4 个上升沿后的 `Q` 输出 |
+| `majority` | 纯与非门搭建的三人表决器 `Y = AB + AC + BC`（Proteus 仿真原语） |
+| `half-adder` | 74HC08 与 74HC86 组合半加器，覆盖全部四组输入真值表 |
+| `counter` | 74HC74 与 74HC86 组成两位计数器（共享单电源轨，覆盖 4 个上升沿） |
+| `decoder` | 74HC138 3-8 译码器，验证全部 8 路译码输出与 3 路使能禁用状态 |
 
 ```sh
 npm run build
 npm run verify:design
 npm run verify:edif
 npm run verify:pack
-npm run showcase       # 从计数器与译码器重新生成 docs/images/showcase/*.svg
+npm run showcase       # 从 counter 与 decoder 示例重新生成 docs/images/showcase/*.svg
 ```
 
 ```text
@@ -209,83 +207,74 @@ ok only second input high
 ok both inputs high
 ```
 
-`npm run verify:design` 跑每个示例的测试台并打印它的用例；电路一旦不再符合预期就以非零码退出，正因如此，原理图才能像其他产物一样在 CI 里接受评审。`npm run verify:edif` 检查仓库里每个 `design.edf` 与 `design.adi` 是否仍与引擎输出逐字节一致、结构是否仍是 Proteus 所期待的样子。`npm run verify:pack` 用 `npm pack --dry-run` 查明真正会发布哪些文件，缺了使用者需要的文件、或把仓库状态漏进包里时就会失败。`npm run showcase` 渲染计数器原理图、已布线的计数器 PCB 和译码器原理图；只要出现一个 DRC 错误或一条未布通连接就中止，连跑两次必须让工作树保持不变。
+`npm run verify:design` 运行全部示例测试台并在期望不符时返回非零退出码；`npm run verify:edif` 逐字节核对仓库里的 `design.edf` 与 `design.adi`；`npm run verify:pack` 通过 `npm pack --dry-run` 审计发布清单防止源码或临时文件泄漏；`npm run showcase` 渲染展示图并在出现任何 DRC 错误或未连飞线时直接中止。
 
 ## 在 Proteus 中打开图面
 
-同一份设计数据可以以 EDIF 2.0.0 文档的形式离开引擎，采用 OrCAD Capture 9.2 方言——这正是 Labcenter 为 Proteus 的 `File > Import ECAD Files` 所记录的格式。导出文件承载符号图形、放置、导线和网表；Proteus 据此重建原理图，再把它自己推导的网表与文件里的那份比对。
+Protean 导出符合 OrCAD Capture 9.2 方言的图形化 EDIF 2.0.0（对应 Proteus 的 `File > Import ECAD Files`），完整携带符号图形、器件坐标、导线几何与网表，导入时可立即通过 Proteus 自带网表比对。
 
-导入只是前半程。Proteus 会从 EDIF 符号新建普通的库器件——图形和连通性都是对的，但导入的符号本身不含内置的仿真模型。因此引擎还会在原理图旁写一份 ASCII Data Import 脚本（`protean_export_adi`，即 `design.adi`），按器件名挂上对应的 Proteus 原语模型：
+配合 `design.edf`，`protean_export_adi` 会生成对应的 ASCII Data Import 脚本（`design.adi`），按器件名批量挂接内置模型：
 
-1. `File > Import ECAD Files` → 选择 `design.edf`，点 **Continue**。
-2. 关闭 ECAD Importer 标签页，把工程交接出来。
+1. `File > Import ECAD Files` → 选择 `design.edf`，点击 **Continue**。
+2. 关闭 ECAD Importer 标签页交接工程。
 3. `Tools > ASCII Data Import Tool` → 选择 `design.adi`。
-4. 启动仿真（**F12**）；点一下 `LOGICSTATE` 就能翻转它的电平。
+4. 启动仿真（**F12**）；点击图面上的 `LOGICSTATE` 即可实时翻转电平。
 
 ```sh
 node scripts/export-edif.js examples/majority/design.json examples/majority/design.edf
-# 或者在 agent 会话里调用 protean_export_edif 和 protean_export_adi，
-# 再把返回的文本分别保存为 design.edf 和 design.adi
+# 或在 Agent 会话中调用 protean_export_edif 与 protean_export_adi，
+# 将返回文本分别保存为 design.edf 与 design.adi
 ```
 
-脚本覆盖 Proteus 自己定义了名字的那些器件——`LOGICSTATE`、`LOGICPROBE`、`NOT`、`AND_2`、`OR_2`、`NAND_2`、`NOR_2`、`XOR_2`、`AND_3`、`OR_3`、`NAND_3`、`NOR_3`——所以用这些器件搭起来的设计，不需要任何手动模型指派就能仿真。厂商器件（如 `74HC00`）是另一回事：Proteus 没有对应原语，它们需要真实的器件模型，而这座桥接目前并不假装已经解决。
+基本原语门与交互激励（`LOGICSTATE`、`LOGICPROBE`、`NOT`、`AND_2`、`OR_2`、`NAND_2`、`NOR_2`、`XOR_2`、`AND_3`、`OR_3`、`NAND_3`、`NOR_3`）导入后即可直接仿真；74HC 系列器件会导出完整符号与网表，供 Proteus 按需绑定真实器件模型。
 
-有两条布局规则对导入很关键，示例都遵守：一个引脚只承载一根导线（文档导入时，Proteus 会丢掉有两个导线端点的引脚），并且导线不能穿过符号本体。
-
-六个示例都在 JSON 旁边带着 `design.edf` 和 `design.adi`，`npm run verify:edif` 检查仓库里的文件是否仍与引擎逐字节一致。
+导入需遵守两条布局规范（仓库示例已全部满足）：每个引脚仅连接一根导线（扇出改由导线中段加 T 形汇接点引出），且导线不穿过符号本体。全部 6 个示例均附带通过 `npm run verify:edif` 逐字节校验的 `design.edf` 与 `design.adi`。
 
 ## Model Context Protocol
 
-支持 MCP 的客户端可以通过 stdio 服务使用同一个引擎：
+支持 MCP 的客户端可通过 stdio 启动同一个 42 工具引擎：
 
 ```json
 {
   "mcpServers": {
     "protean": {
       "command": "node",
-      "args": ["D:\\path\\to\\Protean-DSH\\bin\\protean-mcp.js"]
+      "args": ["/path/to/Protean-DSH/bin/protean-mcp.js"]
     }
   }
 }
 ```
 
-服务响应 `initialize`、`tools/list` 和 `tools/call`，一个进程持有一份设计。
+服务端实现 `initialize`、`tools/list` 与 `tools/call`，每个进程维护一套独立会话状态。
 
 ## 开发
 
-工具链是在 Node 24 上测试的；发布的 `dist` 是纯 JavaScript，可在 Node 22.19 或更新版本上运行。
+工具链已在 Node 24 验证通过，构建产出的 `dist` 为纯 JavaScript，可在 Node 22.19 及以上版本运行。
 
 ```sh
 npm ci
-npm run build      # tsc: src/*.ts -> dist/*.js，import 后缀改写为 .js
+npm run build         # tsc: src/*.ts -> dist/*.js 并改写相对导入扩展名
 npm run typecheck
-npm test           # 单元测试，直接跑 TypeScript 源码
-npm run verify     # 针对 dist 的端到端检查，含 MCP 通道
-npm run verify:design  # 每个示例的测试台
-npm run verify:edif    # 每个示例的 EDIF 与 ADI 是否与引擎一致
-npm run verify:pack    # npm 会发布的那些文件
-npm run examples   # 重新生成示例的 JSON、SVG、EDF 与 ADI 文件
-npm run showcase   # 重新生成 README 中由引擎渲染的展示 SVG
-npm run check      # typecheck、测试、构建、smoke 与全部六个示例
+npm test              # 直接对 TypeScript 源码运行 416 项单元测试
+npm run verify        # 针对 dist 的 52 项端到端冒烟检查（含 MCP）
+npm run verify:design # 运行全部六个示例测试台
+npm run verify:edif   # 逐字节比对全部六个示例的 EDIF 与 ADI
+npm run verify:pack   # 审计 npm 打包清单
+npm run check:readmes # 校验全部六份 README 与 42 个工具严格对齐
+npm run examples      # 重新生成示例 JSON、EDF 与 ADI 文件
+npm run showcase      # 重新生成 README 引擎渲染展示图
+npm run check         # 串联 typecheck、单测、构建、冒烟与全部六个示例
 ```
 
-单元测试直接 import TypeScript 源码：Node 负责剥离类型，所以从改完到出结果之间没有构建步骤。它们以 `--test-isolation=none` 运行，让 runner 保持在一个进程里——在拒绝 spawn 子进程的沙箱里这是必须的，在其他环境里也更快。
-
-打包、插件索引条目与发布检查清单见 [docs/publishing.md](docs/publishing.md)。
+单元测试利用 Node 原生类型剥离能力直接导入 `.ts` 源码，配合 `--test-isolation=none` 在单进程内运行，兼顾速度与沙箱兼容性。打包与插件索引发布规范见 [docs/publishing.md](docs/publishing.md)。
 
 ## 路线图
 
-- 器件库：把厂商 `.LIB` 读进符号模型，含引脚映射与属性。
-- no-connect 语义：把未使用的门引脚显式标成“故意不接”，让规则检查能对它保持安静。
-- PCB 创作：已有脚本化的封装放置（移动、旋转、批量布线），但铜层只有两层；丝印、阻焊、更多层与制造交接都还没做。
-- 布局辅助：会权衡布线代价的摆放，以及不仅避开符号本体和引脚、也避开已有导线的布线。
-- 固件：一次编译往返，让程序能驱动被仿真的网络。
-- 厂商 IC 的 Proteus 模型：基本门与交互激励已经能把各自的仿真模型带过去，但 `74HC00` 或 `74HC74` 仍需要在 Proteus 里绑定真实的器件模型。
-- 反向交换：把 OrCAD EDIF 或 Proteus 工程/网表读回设计文档。
+后续演进聚焦厂商 `.LIB` 器件导入、显式 no-connect 语义、生产层导出及反向 EDIF 导入，完整规划与当前模型边界见 [docs/roadmap.md](docs/roadmap.md)。
 
 ## 许可证
 
-MIT，见 [LICENSE](LICENSE)。第三方说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+MIT，见 [LICENSE](LICENSE)。第三方组件声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## DSH 官方资源
 

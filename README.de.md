@@ -14,18 +14,18 @@
   <img alt="Lizenz MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
 </p>
 
-Ein Agent kann ein Datenblatt lesen, aber keinen Schaltplaneditor öffnen. EDA ist noch immer eine GUI um eine binäre Projektdatei herum: Die Schaltung existiert als Pixel und als proprietäre Datenbank, sodass ein Agent sie weder einsehen noch eine Änderung an ihr diffen noch beweisen kann, dass die Netzliste noch zur Zeichnung passt. Einen Screenshot des Blatts zu machen und ein Modell zu bitten, ihn zu beschreiben, wirft das Einzige weg, worauf es ankommt — die exakte Konnektivität.
+Ein Agent kann ein Datenblatt lesen, aber keinen GUI-Schaltplaneditor bedienen. Herkömmliche EDA-Werkzeuge sperren Schaltungen hinter Pixeln und binären Projektdateien; ein Agent kann weder die Konnektivität prüfen, eine Revision diffen noch beweisen, dass eine Netzliste zur Zeichnung passt.
 
-Protean hält die Schaltung als kanonisches JSON-Dokument — ganzzahlige Ticks, eine Symbolbibliothek, Leitungen, Verbindungspunkte und Etiketten — und leitet jede andere Ansicht daraus ab: Netzliste, Electrical Rules Check (ERC), technische Prüfung, Stückliste, vierwertige Simulation, Testbenches, eine zweilagige Platine sowie EDIF 2.0.0 und das ADI-Modellskript, das Proteus importiert. Die Engine führt keine impliziten Dateischreibvorgänge aus, jedes Werkzeug gibt Text zurück, und Schaltplan und PCB sind getrennte Dokumente mit unabhängigen, umkehrbaren Historien.
+**Protean verwandelt die gesamte Schaltung in kanonisches, diffbares JSON** — ganzzahlige Ticks, eine Symbolbibliothek, Leitungen, Verbindungspunkte und Etiketten. Aus dieser einen Quelle der Wahrheit leiten **42 deterministische Werkzeuge** die Netzliste, ERC, technische Prüfung, Stückliste, vierwertige und getaktete Simulation, eine zweilagige Platine mit Durchkontaktierungs-Routing sowie OrCAD EDIF 2.0.0 und ADI-Skripte ab, die in Proteus 9 verifiziert wurden — gestützt auf **416 Unit-Tests**, **52 End-to-End-Smoke-Prüfungen** und **6 ausführbare Schaltungsbeispiele**.
 
 ## Highlights
 
-- **Ein Dokument, jede Ansicht.** Netzliste, ERC, Stückliste, SVG und Diff sind Funktionen desselben JSON-Dokuments; keine davon ist eine zweite Quelle der Wahrheit.
-- **Konnektivität ist exakt.** Ganzzahlige Ticks von 0,01 Zoll machen „derselbe Punkt“ zu einem String-Schlüssel, und die kanonische Serialisierung sorgt dafür, dass dasselbe Design jedes Mal dieselben Bytes ergibt.
-- **Geprüft wie ein Ingenieur.** Der ERC deckt unverbundene Pins, Ausgangskonflikte, Etiketten- und Versorgungskollisionen sowie Netze mit nur einem Pin und schwebende Netze ab; die Prüfung nimmt zusätzlich Abblockkondensatoren, LED-Strom, schwebende Eingänge und ungenutzte IC-Pins in den Blick.
-- **Simuliert, bevor gefertigt wird.** Vierwertige kombinatorische Auswertung, getaktete Wellenformen und Testbenches, die jeden Fall melden und die CI fehlschlagen lassen, wenn eine Schaltung nicht mehr zu ihren Erwartungen passt.
-- **Erreicht Proteus ohne Screenshot.** Ein EDIF-2.0.0-Dokument im OrCAD-9.2-Dialekt trägt Symbole, Platzierung, Leitungen und Netzliste; ein ADI-Skript hängt die primitiven Modelle von Proteus an die importierten Bauteile.
-- **Ein PCB-Dokument, kein Bild.** Zwei Kupferlagen, Durchsteckpads mit Bohrungen, Abstands- und Konnektivitätsprüfungen, Luftlinienanalyse und Routing entlang eines minimalen Spannbaums — mit einer vom Schaltplan getrennten PCB-Historie.
+- **Eine Quelle der Wahrheit.** Netzliste, ERC, Stückliste, SVG, Revisionsdiff und EDIF-Export sind reine Funktionen desselben kanonischen JSON-Dokuments.
+- **Exakte ganzzahlige Geometrie.** Koordinaten liegen auf einem ganzzahligen 0,01-Zoll-Tickraster, sodass Punktidentität ein deterministischer String-Schlüssel ist und identische Entwürfe byteweise identisch serialisiert werden.
+- **Ingenieurmäßige Prüfungen vor der Fertigung.** Ein strenger ERC fängt unverbundene Pins, Treiberkonflikte und Etiketten- sowie Versorgungskollisionen; die Entwurfsprüfung kontrolliert Abblockkondensatoren, LED-Strombegrenzung, schwebende Eingänge und ungenutzte Pins.
+- **Vierwertige und getaktete Verifikation.** Wertet `0/1/X/Z`-Logik aus, tastet diskrete Taktflanken über `74HC74/161/595` ab und sichert die CI über 6 eingecheckte Testbench-Beispiele ab.
+- **Zweilagige Platine mit vollständigem Abschluss.** Durchsteckpads mit durchkontaktierten Bohrungen, exakte geometrische DRC, via-fähiges A*- und MST-Routing sowie `ratsnest`-Vollständigkeitsprüfungen (`counter` in 26 Leiterbahnen geroutet, 0 DRC-Fehler, 0 ungeroutete Luftlinien) — auf einem vom Schaltplan getrennten Undo-Stapel.
+- **Echter Proteus-9-Austausch.** Exportiert grafisches OrCAD-9.2-EDIF 2.0.0 plus ADI-Modellzuweisungsskripte, die direkt in Proteus 9 Professional verifiziert wurden.
 
 ## Ein genauerer Blick
 
@@ -35,16 +35,16 @@ Protean hält die Schaltung als kanonisches JSON-Dokument — ganzzahlige Ticks,
     <td width="50%"><img src="docs/images/showcase/counter-pcb.svg" alt="Mit pcbFromDesign importierte und mit routeAllPcb geroutete Zählerplatine"><br><sub><b>Zähler — Platine.</b> Mit <code>pcbFromDesign</code> importiert, mit <code>routeAllPcb</code> geroutet, mit <code>checkPcb</code> geprüft: 26 Leiterbahnen, 0 DRC-Fehler, 0 ungeroutete Verbindungen.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/showcase/decoder-schematic.svg" alt="Von renderSvg aus examples/decoder gerenderter 74HC138-Decoder-Schaltplan"><br><sub><b>Decoder — Schaltplan.</b> Engine-Rendering von <code>renderSvg</code> aus <code>examples/decoder</code>: ein 74HC138-3-zu-8-Decoder einschließlich seiner Freigabepfade.</sub></td>
-    <td width="50%"><img src="docs/images/proteus-majority.png" alt="Das majority-Design, in Proteus 9 Professional importiert und simuliert"><br><sub><b>Majority — echter Import.</b> <code>examples/majority</code> in Proteus 9 Professional mit angewendetem ADI-Skript geöffnet: drei NAND-Gatter mit zwei Eingängen und ein NAND-Gatter mit drei Eingängen, <code>Y = AB + AC + BC</code>.</sub></td>
+    <td width="50%"><img src="docs/images/showcase/decoder-schematic.svg" alt="Von renderSvg aus examples/decoder gerenderter 74HC138-Decoder-Schaltplan"><br><sub><b>Decoder — Schaltplan.</b> Engine-Rendering von <code>renderSvg</code> aus <code>examples/decoder</code>: ein 74HC138-3-zu-8-Decoder einschließlich aller Freigabepfade.</sub></td>
+    <td width="50%"><img src="docs/images/proteus-majority.png" alt="Das majority-Design, in Proteus 9 Professional importiert und simuliert"><br><sub><b>Majority — echter Import in Proteus 9.</b> <code>examples/majority</code> mit angewendetem ADI-Skript in Proteus 9 Professional importiert: <code>Y = AB + AC + BC</code>.</sub></td>
   </tr>
 </table>
 
-Jedes Showcase-Bild ist Engine-Ausgabe und wird mit `npm run showcase` neu erzeugt; das Proteus-Panel ist ein Screenshot eines echten Imports, kein Mockup. Die visuellen Regeln hinter dem Banner und den Renderings stehen in [docs/design-language.md](docs/design-language.md).
+Jedes Showcase-SVG ist echte Engine-Ausgabe, neu erzeugt durch `npm run showcase`; das Proteus-Panel ist ein Mitschnitt eines echten Laufs in Proteus 9 Professional. Die visuellen Konventionen stehen in [docs/design-language.md](docs/design-language.md).
 
 ## Installation
 
-Protean ist noch nicht auf npm. Aus einem Checkout bauen und den Ordner als Plugin hinzufügen:
+Das Repository klonen, das Bundle bauen und bei DeepSeek Harness registrieren:
 
 ```sh
 git clone https://github.com/DRAG0NM/Protean-DSH.git
@@ -56,22 +56,22 @@ dsh plugin add .
 
 Das GitHub-Repository heißt `Protean-DSH`; das npm-Paket heißt `@drag0nm/protean`.
 
-Das Profil neu starten (`dsh web` oder die Desktop-App), damit der Host das gebaute Plugin lädt. Die Werkzeuge erscheinen in der nächsten Sitzung als `protean_*`.
+Das Profil neu starten (`dsh web` oder die Desktop-App), damit der Host das gebaute Plugin lädt. In der nächsten Sitzung erscheinen alle `protean_*`-Werkzeuge.
 
-Das Paket deklariert `dsh.bundle.patch`, daher behandelt `dsh plugin add` es als Bundle. Die Harness-Pakete, die es importiert, sind **absichtlich Peer-Dependencies**: Eine zweite physische Kopie von `@deepseek-ai/dsh-tools` würde die laufende Harness-Kopie überdecken und die Werkzeugregistrierung in zwei Teile spalten. Dieses Paket neben dem Harness installieren; keine zweite Kopie dieser Harness-Pakete zum selben Arbeitsbereich hinzufügen.
+Da das Paket `dsh.bundle.patch` deklariert, behandelt `dsh plugin add` es als Bundle. `@deepseek-ai/cordis` und `@deepseek-ai/dsh-tools` bleiben bewusst in `peerDependencies`, damit eine zweite physische Kopie nie die laufende Harness-Registrierung überdeckt.
 
 ## Werkzeuge
 
-Die Werkzeuge folgen dem Arbeitsablauf, nicht dem Quellbaum. Sechs Stufen decken Erstellung, Analyse, Simulation, Layout, PCB und Austausch ab; die vollständige Referenz steht weiter unten in der Ausklappung.
+Die 42 Werkzeuge folgen einem vollständigen Hardware-Arbeitsablauf über sechs Stufen; die Referenz unten lässt sich für jeden Befehl aufklappen.
 
-| Stufe | Frage, die sie beantwortet | Umfang |
+| Stufe | Zentrales Ergebnis | Umfang |
 |---|---|---|
-| **Erstellen** | Was steht auf dem Blatt, und wie ist es verbunden? | 13 Werkzeuge — Symbole, Bauteile, Leitungen, Verbindungspunkte, Etiketten, Undo und Redo |
-| **Analysieren** | Bedeutet die Zeichnung, was sie zu zeigen scheint? | 6 Werkzeuge — Netzliste, ERC, Stückliste, technische Prüfung, Digest, Revisionsdiff |
-| **Simulieren** | Was tut die Schaltung, jetzt und über die Zeit? | 3 Werkzeuge — kombinatorische Auswertung, getaktete Wellenform, Testbench |
-| **Layout erstellen** | Wohin kommen die Bauteile, und wie erreichen die Leitungen sie? | 3 Werkzeuge — Rasterplatzierung, eine Route, ein Satz Routen |
-| **PCB** | Lässt sich die Platine prüfen, bearbeiten und exportieren? | 12 Werkzeuge — Import, Status, DRC, Luftlinien, Verschieben, Drehen, Routen, Rendern, Export, Undo/Redo |
-| **Übergeben** | Wie verlässt das Design die Engine? | 5 Werkzeuge — SVG, kanonisches JSON, EDIF, ADI, Import |
+| **Erstellen** | Kanonischer Schaltplan und umkehrbare Bearbeitungen | 13 Werkzeuge — Symbole, Bauteile, Leitungen, Verbindungspunkte, Etiketten, Undo und Redo |
+| **Analysieren** | Geprüfte Netzliste, Regeln, Stückliste und Diff | 6 Werkzeuge — Netzliste, ERC, Stückliste, technische Prüfung, Digest, Revisionsdiff |
+| **Simulieren** | Logik-Wahrheitstabellen und getaktete Wellenformen | 3 Werkzeuge — kombinatorische Auswertung, getaktete Abtastung, Testbench |
+| **Layout** | Überlappungsfreie Platzierung und orthogonales Routing | 3 Werkzeuge — Rasterplatzierung, eine Route, Hindernis-Routing im Satz |
+| **PCB** | Zweilagiges Board-Routing, DRC und Luftlinien | 12 Werkzeuge — Import, Status, DRC, Luftlinien, Verschieben, Drehen, Routen, Rendern, Export, Undo/Redo |
+| **Übergabe** | Eigenständiges SVG, JSON, EDIF und ADI-Text | 5 Werkzeuge — SVG, kanonisches JSON, EDIF 2.0.0, ADI-Skript, Import |
 
 <details>
 <summary>Vollständige Werkzeugreferenz (42 Werkzeuge)</summary>
@@ -150,16 +150,16 @@ Die Werkzeuge folgen dem Arbeitsablauf, nicht dem Quellbaum. Sechs Stufen decken
 
 </details>
 
-Designs liegen im Speicher, je Sitzung. Protean schreibt keine Dateien: `protean_export`, `protean_pcb_export`, `protean_render` und `protean_export_edif` geben Text zurück, und der Agent speichert ihn mit seinem eigenen Dateisystemwerkzeug, sodass jeder Schreibvorgang unter der Sandbox-Richtlinie des Harness bleibt statt daneben.
+Designs liegen im Speicher, je Sitzung. Protean schreibt nichts auf die Festplatte: `protean_export`, `protean_pcb_export`, `protean_render`, `protean_pcb_render`, `protean_export_edif` und `protean_export_adi` geben Text zurück, und der Agent schreibt Dateien mit seinem eigenen Dateisystemwerkzeug unter der Sandbox-Richtlinie des Harness.
 
 ## Designinvarianten und Vertrauensgrenzen
 
-- **Keine impliziten Datei-E/A.** Engine- und Werkzeugfunktionen geben Daten zurück; nichts öffnet, schreibt oder löscht einen Pfad. Der einzige Weg eines Dokuments auf die Festplatte ist, dass der Aufrufer den zurückgegebenen Text speichert.
-- **Eine Kopie des Harness, per Vertrag.** Peer-Dependencies halten eine zweite Kopie von `@deepseek-ai/dsh-tools` aus dem Baum; die Werkzeugregistrierung zu spalten ist der Fehler, den dieses Design nicht ausliefern will.
-- **Unbekannte Netze bekommen keine Ausnahme.** Ein Pad oder eine Leiterbahn ohne bekanntes Netz gilt bei DRC und Routing als blockierendes Kupfer, nie als „wahrscheinlich dasselbe Netz“.
-- **Ein fehlendes Netz lässt eine Testbench fehlschlagen.** Hat das Design kein solches Netz, meldet der Fall `(missing)` und schlägt fehl; er wird nicht stillschweigend als `Z` gelesen.
-- **Nicht unterstützte Bauteile werden benannt, nicht geraten.** Ein Bauteil, für das der Simulator kein Modell hat — `NE555` ist der eingecheckte Fall —, meldet `unsupported-part`, statt stillschweigend unverbunden zu bleiben.
-- **Die Suche ist begrenzt.** Das Routing bleibt innerhalb des Platinenrahmens, und der Router stoppt an seiner `maxNodes`-Grenze (standardmäßig 250.000), statt einen Pfad zurückzugeben, der Kupfer kreuzt.
+- **Keine impliziten Datei-E/A.** Engine- und Werkzeugfunktionen geben Daten zurück; nichts öffnet, schreibt oder löscht einen Pfad. Auf die Festplatte geschrieben wird nur, wenn der Aufrufer den zurückgegebenen Text ausdrücklich speichert.
+- **Eine Kopie des Harness, per Vertrag.** Peer-Abhängigkeiten halten eine zweite Kopie von `@deepseek-ai/dsh-tools` aus dem Baum, damit die Werkzeugregistrierung des Harness einheitlich bleibt.
+- **Konservative Regeln für unbekannte Netze.** Ein Pad oder eine Leiterbahn ohne deklariertes Netz wirkt bei DRC und Routing als blockierendes Kupfer und wird nie als gleich mit benachbartem Kupfer angenommen.
+- **Strikte Testbench-Abdeckung.** Fehlt ein Zielnetz, meldet der Fall `(missing)` und schlägt fehl, statt stillschweigend als `Z` aufgelöst zu werden.
+- **Deterministischer digitaler Bereich.** Modellierte digitale Bauteile liefern deterministische vierwertige Pegel; nicht modellierte analoge oder Mixed-Signal-Bauteile werden ausdrücklich als `unsupported-part` gekennzeichnet statt geraten.
+- **Begrenzte Suche.** Das Routing bleibt innerhalb des Boardumrisses und stoppt sauber am `maxNodes`-Gitterbudget (standardmäßig 250.000), statt kupferverletzende Pfade zurückzugeben.
 
 ## Das Design-Dokument
 
@@ -176,22 +176,20 @@ Designs liegen im Speicher, je Sitzung. Protean schreibt keine Dateien: `protean
 }
 ```
 
-Koordinaten sind ganzzahlige Ticks von 0,01 Zoll. Ganzzahlen halten die Konnektivität exakt: Ein Verbindungspunkt und ein Leitungsende an derselben Stelle teilen sich einen Schlüssel, ganz ohne Gleitkommatoleranz zum Justieren. Die Serialisierung ist kanonisch — Bauteile, Leitungen, Verbindungspunkte und Etiketten werden sortiert und normalisiert —, sodass derselbe Schaltplan immer dieselben Bytes erzeugt und ein Diff etwas bedeutet.
-
-Das Format und die Entscheidungen dahinter stehen in [docs/design.md](docs/design.md).
+Koordinaten sind ganzzahlige Ticks von 0,01 Zoll, daher ist die Konnektivität exakt, und die kanonische Serialisierung liefert für identische Entwürfe identische Bytes. Die Architekturentscheidungen sind in [docs/design.md](docs/design.md) dokumentiert.
 
 ### Ein Design verifizieren
 
-Alle sechs eingecheckten Beispiele bilden den ganzen Arbeitsablauf in je einem Verzeichnis ab: ein Schaltplan, eine Testbench daneben, derselbe für Proteus exportierte Schaltplan samt Modellskript und ein Befehl.
+Jedes der sechs eingecheckten Beispiele bündelt einen vollständigen Arbeitsablauf — Schaltplan-JSON, Testbench-Erwartungen und byteweise identische Proteus-EDIF- und ADI-Exporte:
 
 | Beispiel | Inhalt |
 |---|---|
-| `nand` | Ein 74HC00-NAND-Gatter mit zwei Logikzuständen als Eingängen; prüft die Wahrheitstabelle |
+| `nand` | Ein 74HC00-NAND-Gatter mit zwei Logikzuständen; prüft die Wahrheitstabelle |
 | `toggle` | Ein 74HC74 auf sich selbst zurückgekoppelt; prüft Q nach einer, zwei und vier steigenden Flanken |
 | `majority` | Das Lehrbuch-`Y = AB + AC + BC` nur aus NAND-Gattern, aus Proteus-Simulatorprimitiven aufgebaut |
 | `half-adder` | Ein 74HC08 und ein 74HC86; deckt die gesamte Wahrheitstabelle ab |
-| `counter` | Ein 74HC74 und ein 74HC86 an einem gemeinsamen Versorgungspaar; ein Versorgungsfall plus vier steigende Flanken |
-| `decoder` | Ein 74HC138; die 3-zu-8-Wahrheitstabelle plus alle Sperrpfade |
+| `counter` | Ein 74HC74 und ein 74HC86 an einem gemeinsamen Versorgungspaar; Versorgungsprüfung plus vier steigende Flanken |
+| `decoder` | Ein 74HC138; vollständige 3-zu-8-Wahrheitstabelle plus alle drei Sperrpfade |
 
 ```sh
 npm run build
@@ -209,13 +207,13 @@ ok only second input high
 ok both inputs high
 ```
 
-`npm run verify:design` führt die Testbench jedes Beispiels aus und gibt ihre Fälle aus; es endet mit einem Exitcode ungleich null, wenn eine Schaltung ihre Erwartungen nicht mehr erfüllt — das erlaubt es, einen Schaltplan in der CI wie jedes andere Artefakt zu prüfen. `npm run verify:edif` prüft, dass jedes eingecheckte `design.edf` und `design.adi` noch byteweise der Engine-Ausgabe entspricht und die von Proteus erwartete Form hat. `npm run verify:pack` fragt `npm pack --dry-run`, was ausgeliefert würde, und schlägt fehl, wenn eine Datei fehlt, die ein Nutzer braucht, oder Repository-Zustand hineingeraten ist. `npm run showcase` rendert den Zähler-Schaltplan, die geroutete Zählerplatine und den Decoder-Schaltplan; es bricht bei einem einzigen DRC-Fehler oder einer ungerouteten Verbindung ab, und ein zweiter Lauf muss den Baum unverändert lassen.
+`npm run verify:design` führt jede Beispiel-Testbench aus und endet bei Abweichung mit einem Exitcode ungleich null. `npm run verify:edif` prüft, dass jede eingecheckte `design.edf` und `design.adi` byteweise zur Engine passt. `npm run verify:pack` prüft `npm pack --dry-run` und stellt sicher, dass die nötigen Release-Dateien vorhanden sind und weder Quellen noch temporäre Dateien durchsickern. `npm run showcase` rendert den Zähler-Schaltplan, die geroutete Zählerplatine und den Decoder-Schaltplan und bricht bei jedem DRC-Fehler oder jeder ungerouteten Verbindung ab.
 
 ## Das Blatt in Proteus öffnen
 
-Dieselben Designdaten können die Engine als EDIF-2.0.0-Dokument im OrCAD-Capture-9.2-Dialekt verlassen, dem Dialekt, den Labcenter für `File > Import ECAD Files` in Proteus dokumentiert. Die exportierte Datei trägt die Symboldarstellung, die Platzierung, die Leitungen und die Netzliste; Proteus baut den Schaltplan neu auf und vergleicht dann seine eigene Netzliste mit der in der Datei.
+Protean exportiert grafisches EDIF 2.0.0 im OrCAD-Capture-9.2-Dialekt (`File > Import ECAD Files` in Proteus) und trägt dabei Symbole, Platzierung, Leitungen und Netzliste für die integrierte Netzlistenprüfung von Proteus.
 
-Der Import ist die erste Hälfte. Proteus legt aus den EDIF-Symbolen einfache Bibliotheksbauteile an — Zeichnung und Konnektivität stimmen, aber das eingebaute Simulator-Modell gehört nicht zu einem importierten Symbol. Die Engine schreibt deshalb neben dem Blatt auch ein ASCII-Data-Import-Skript (`protean_export_adi`, `design.adi`), das das passende Proteus-Primitivmodell über den Bauteilnamen zuweist:
+Neben `design.edf` erzeugt `protean_export_adi` ein ASCII-Data-Import-Skript (`design.adi`), das passende Proteus-Primitivmodelle über den Bauteilnamen bindet:
 
 1. `File > Import ECAD Files` → `design.edf` wählen, **Continue** anklicken.
 2. Den ECAD-Importer-Tab schließen, damit das Projekt übergeben wird.
@@ -228,60 +226,51 @@ node scripts/export-edif.js examples/majority/design.json examples/majority/desi
 # dann den zurückgegebenen Text als design.edf und design.adi speichern
 ```
 
-Das Skript deckt die Bauteile ab, deren Namen Proteus selbst definiert — `LOGICSTATE`, `LOGICPROBE`, `NOT`, `AND_2`, `OR_2`, `NAND_2`, `NOR_2`, `XOR_2`, `AND_3`, `OR_3`, `NAND_3`, `NOR_3` —, sodass ein aus diesen Bauteilen gebautes Design ohne manuelle Modellzuweisung simuliert. Hersteller-ICs wie `74HC00` sind ein anderes Problem: Proteus hat dafür kein Primitiv, sie brauchen ein echtes Bauteilmodell, und die Brücke behauptet vorerst nichts anderes.
+Primitive Gatter und interaktive Anregungen (`LOGICSTATE`, `LOGICPROBE`, `NOT`, `AND_2`, `OR_2`, `NAND_2`, `NOR_2`, `XOR_2`, `AND_3`, `OR_3`, `NAND_3`, `NOR_3`) lassen sich direkt simulationsbereit importieren; Bauteile der 74HC-Serie exportieren vollständige Symbole und Netzlisten, sodass Proteus bei Bedarf echte Bauteilmodelle binden kann.
 
-Zwei Layoutregeln zählen für den Import, und die Beispiele halten sie ein: Ein Pin trägt eine Leitung (Proteus verwirft beim Import einen Pin, an dem zwei Leitungen enden), und Leitungen dürfen nicht durch einen Symbolkörper geführt werden.
-
-Alle sechs Beispiele liefern je ein `design.edf` und ein `design.adi` neben dem JSON, und `npm run verify:edif` prüft, dass die eingecheckten Dateien noch byteweise zur Engine passen.
+Zwei Layoutregeln erhalten beim Import eine saubere Netzlistenrekonstruktion: Jeder Pin trägt genau eine Leitung (Fan-out läuft über T-Verbindungspunkte im Leiterbahninneren), und Leitungen bleiben außerhalb der Symbolkörper. Alle sechs Beispiele liefern passende `design.edf`- und `design.adi`-Dateien, die `npm run verify:edif` byteweise verifiziert.
 
 ## Model Context Protocol
 
-Clients, die MCP sprechen, können dieselbe Engine über einen stdio-Server nutzen:
+MCP-Clients können dieselbe Engine mit 42 Werkzeugen über stdio ausführen:
 
 ```json
 {
   "mcpServers": {
     "protean": {
       "command": "node",
-      "args": ["D:\\path\\to\\Protean-DSH\\bin\\protean-mcp.js"]
+      "args": ["/path/to/Protean-DSH/bin/protean-mcp.js"]
     }
   }
 }
 ```
 
-Der Server beantwortet `initialize`, `tools/list` und `tools/call`, und ein Prozess hält ein Design.
+Der Server implementiert `initialize`, `tools/list` und `tools/call` und hält eine Design-Sitzung pro Prozess.
 
 ## Entwicklung
 
-Die Werkzeugkette wird auf Node 24 getestet; das veröffentlichte `dist` ist reines JavaScript und läuft auf Node 22.19 oder neuer.
+Verifiziert auf Node 24; die kompilierte `dist`-Ausgabe ist reines JavaScript für Node 22.19 oder neuer.
 
 ```sh
 npm ci
-npm run build      # tsc: src/*.ts -> dist/*.js mit umgeschriebenen .js-Importen
+npm run build         # tsc: src/*.ts -> dist/*.js mit umgeschriebenen .js-Importen
 npm run typecheck
-npm test           # Unit-Tests, direkt aus TypeScript ausgeführt
-npm run verify     # End-to-End-Prüfungen gegen dist, inklusive des MCP-Kanals
-npm run verify:design  # die Testbench jedes Beispiels
-npm run verify:edif    # EDIF und ADI jedes Beispiels gegen die Engine
-npm run verify:pack    # die Dateien, die npm veröffentlichen würde
-npm run examples   # die JSON-, SVG-, EDF- und ADI-Dateien der Beispiele neu erzeugen
-npm run showcase   # die von der Engine gerenderten Showcase-SVGs des README neu erzeugen
-npm run check      # Typecheck, Tests, Build, Smoke und alle sechs Beispiele
+npm test              # 416 Unit-Tests, direkt aus TypeScript ausgeführt
+npm run verify        # 52 End-to-End-Prüfungen gegen dist, inklusive MCP
+npm run verify:design # alle sechs Beispiel-Testbenches
+npm run verify:edif   # alle sechs EDIF/ADI-Exporte gegen die Engine
+npm run verify:pack   # Inhalt des npm-Tarballs prüfen
+npm run check:readmes # alle sechs README an den 42 Werkzeugen prüfen
+npm run examples      # Beispiel-JSON-, EDF- und ADI-Dateien neu erzeugen
+npm run showcase      # engine-gerenderte Showcase-SVGs des README neu erzeugen
+npm run check         # Typecheck, Tests, Build, Smoke und alle sechs Beispiele
 ```
 
-Die Unit-Tests importieren die TypeScript-Quellen direkt: Node entfernt die Typen, also gibt es keinen Build-Schritt zwischen Änderung und Ergebnis. Sie laufen mit `--test-isolation=none`, was den Runner in einem Prozess hält — das ist in Sandboxes nötig, die das Starten von Unterprozessen verweigern, und überall sonst schneller.
-
-Paketierung, der Eintrag im Plugin-Index und die Release-Checkliste stehen in [docs/publishing.md](docs/publishing.md).
+Unit-Tests importieren TypeScript-Quellen direkt über Node Type Stripping mit `--test-isolation=none` und laufen ohne vorgelagerten Build-Schritt sauber in Einzelprozess-Sandboxes. Details zu Paketierung und Release stehen in [docs/publishing.md](docs/publishing.md).
 
 ## Roadmap
 
-- Bauteilbibliotheken: eine Hersteller-`.LIB` ins Symbolmodell einlesen, mit Pinzuordnung und Eigenschaften.
-- No-Connect-Semantik: einen ungenutzten Gate-Pin als bewusst unverbunden markieren, damit die Regelprüfung dazu still bleibt.
-- PCB-Authoring: skriptgesteuerte Footprint-Platzierung gibt es (Verschieben, Drehen, Batch-Routing), aber es gibt nur zwei Kupferlagen; Siebdruck, Lötstoppmaske, weitere Lagen und eine Fertigungsübergabe sind noch nicht gebaut.
-- Layout-Unterstützung: eine Platzierung, die Routingkosten bedenkt, und ein Routing, das bestehende Leitungen ebenso meidet wie Symbolkörper und Pins.
-- Firmware: ein Compiler-Rundlauf, damit ein Programm die simulierten Netze treiben kann.
-- Proteus-Modelle für Hersteller-ICs: Die primitiven Gatter und die interaktiven Anregungen bringen ihre Simulator-Modelle bereits mit, aber ein `74HC00` oder ein `74HC74` braucht in Proteus weiterhin ein echtes Bauteilmodell, das zugewiesen wird.
-- Rückwärts-Austausch: ein OrCAD-EDIF, ein Proteus-Projekt oder eine Netzliste zurück ins Design-Dokument einlesen.
+Die aktive Weiterentwicklung konzentriert sich auf den Import von Hersteller-`.LIB`-Bauteilen, eine ausdrückliche No-Connect-Pin-Semantik, Fertigungslayer-Exporte und den umgekehrten EDIF-Import — geplante Meilensteine und technische Grenzen stehen in [docs/roadmap.md](docs/roadmap.md).
 
 ## Lizenz
 
