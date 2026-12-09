@@ -47,12 +47,14 @@ Chaque image de vitrine est une sortie du moteur, régénérée par `npm run sho
 Protean n'est pas encore sur npm. Compilez-le depuis un clone, puis ajoutez le dossier comme plugin :
 
 ```sh
-git clone https://github.com/DRAG0NM/Protean.git
-cd Protean
+git clone https://github.com/DRAG0NM/Protean-DSH.git
+cd Protean-DSH
 npm ci
 npm run build
 dsh plugin add .
 ```
+
+Le dépôt GitHub s'appelle `Protean-DSH` ; le paquet npm s'appelle `@drag0nm/protean`.
 
 Redémarrez le profil (`dsh web`, ou l'application de bureau) pour que le Host charge le plugin compilé. Les outils apparaissent en `protean_*` dans la session suivante.
 
@@ -241,7 +243,7 @@ Les clients qui parlent MCP peuvent utiliser le même moteur via un serveur stdi
   "mcpServers": {
     "protean": {
       "command": "node",
-      "args": ["D:\\path\\to\\Protean\\bin\\protean-mcp.js"]
+      "args": ["D:\\path\\to\\Protean-DSH\\bin\\protean-mcp.js"]
     }
   }
 }

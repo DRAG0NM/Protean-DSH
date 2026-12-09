@@ -47,12 +47,14 @@ Protean 把电路保存为一份规范化 JSON 文档——整数 tick、符号�
 Protean 还没发布到 npm。在检出下来的源码里构建，再把该目录作为插件添加：
 
 ```sh
-git clone https://github.com/DRAG0NM/Protean.git
-cd Protean
+git clone https://github.com/DRAG0NM/Protean-DSH.git
+cd Protean-DSH
 npm ci
 npm run build
 dsh plugin add .
 ```
+
+GitHub 仓库名为 `Protean-DSH`，npm 包名为 `@drag0nm/protean`。
 
 重启 profile（`dsh web` 或桌面端），Host 才会加载构建好的插件。新会话里就会看到 `protean_*` 工具。
 
@@ -241,7 +243,7 @@ node scripts/export-edif.js examples/majority/design.json examples/majority/desi
   "mcpServers": {
     "protean": {
       "command": "node",
-      "args": ["D:\\path\\to\\Protean\\bin\\protean-mcp.js"]
+      "args": ["D:\\path\\to\\Protean-DSH\\bin\\protean-mcp.js"]
     }
   }
 }

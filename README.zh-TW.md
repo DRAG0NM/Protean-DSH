@@ -47,12 +47,14 @@ Protean 把電路保存為一份正規化的 JSON 文件——整數刻度的座
 Protean 尚未上架 npm。請從一份原始碼檢出建置，並把資料夾加入為外掛：
 
 ```sh
-git clone https://github.com/DRAG0NM/Protean.git
-cd Protean
+git clone https://github.com/DRAG0NM/Protean-DSH.git
+cd Protean-DSH
 npm ci
 npm run build
 dsh plugin add .
 ```
+
+GitHub 儲存庫名稱為 `Protean-DSH`，npm 套件名稱為 `@drag0nm/protean`。
 
 重新啟動 profile（`dsh web` 或 Desktop 應用程式），讓 Host 載入建置好的外掛。工具會在下次工作階段以 `protean_*` 出現。
 
@@ -241,7 +243,7 @@ node scripts/export-edif.js examples/majority/design.json examples/majority/desi
   "mcpServers": {
     "protean": {
       "command": "node",
-      "args": ["D:\\path\\to\\Protean\\bin\\protean-mcp.js"]
+      "args": ["D:\\path\\to\\Protean-DSH\\bin\\protean-mcp.js"]
     }
   }
 }

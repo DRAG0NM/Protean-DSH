@@ -47,12 +47,14 @@ Jedes Showcase-Bild ist Engine-Ausgabe und wird mit `npm run showcase` neu erzeu
 Protean ist noch nicht auf npm. Aus einem Checkout bauen und den Ordner als Plugin hinzufügen:
 
 ```sh
-git clone https://github.com/DRAG0NM/Protean.git
-cd Protean
+git clone https://github.com/DRAG0NM/Protean-DSH.git
+cd Protean-DSH
 npm ci
 npm run build
 dsh plugin add .
 ```
+
+Das GitHub-Repository heißt `Protean-DSH`; das npm-Paket heißt `@drag0nm/protean`.
 
 Das Profil neu starten (`dsh web` oder die Desktop-App), damit der Host das gebaute Plugin lädt. Die Werkzeuge erscheinen in der nächsten Sitzung als `protean_*`.
 
@@ -241,7 +243,7 @@ Clients, die MCP sprechen, können dieselbe Engine über einen stdio-Server nutz
   "mcpServers": {
     "protean": {
       "command": "node",
-      "args": ["D:\\path\\to\\Protean\\bin\\protean-mcp.js"]
+      "args": ["D:\\path\\to\\Protean-DSH\\bin\\protean-mcp.js"]
     }
   }
 }

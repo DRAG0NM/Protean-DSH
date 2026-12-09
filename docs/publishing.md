@@ -8,7 +8,7 @@ How a Protean release reaches someone else's machine, and how people find it.
 |---|---|---|---|
 | npm | `dsh plugin --profile web add @drag0nm/protean` | No — `dist/` ships prebuilt | Default. This is the only frictionless path |
 | tarball | `dsh plugin --profile web add ./drag0nm-protean-0.10.0.tgz` | No | Offline or air-gapped machines, or a machine that already has the checkout |
-| git | `dsh plugin --profile web add github:DRAG0NM/Protean` | Yes — pnpm runs `prepare` | Source users only; the user must allow the build script first |
+| git | `dsh plugin --profile web add github:DRAG0NM/Protean-DSH` | Yes — pnpm runs `prepare` | Source users only; the user must allow the build script first |
 
 The git path is deliberately not the recommended one. pnpm refuses to run a
 dependency's `prepare` script until the user allows it in the profile's
@@ -98,8 +98,8 @@ the plugin icon at the repository's own `docs/images/icon.svg`:
       },
       "icon": "docs/images/icon.svg",
       "author": "DRAG0NM",
-      "homepage": "https://github.com/DRAG0NM/Protean#readme",
-      "repository": { "url": "https://github.com/DRAG0NM/Protean" },
+      "homepage": "https://github.com/DRAG0NM/Protean-DSH#readme",
+      "repository": { "url": "https://github.com/DRAG0NM/Protean-DSH" },
       "versions": [
         {
           "version": "0.10.0",

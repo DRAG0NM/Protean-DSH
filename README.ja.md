@@ -47,12 +47,14 @@ Protean は回路を正規化された JSON 文書——整数 tick、シンボ�
 Protean はまだ npm に公開されていません。チェックアウトからビルドし、そのフォルダをプラグインとして追加します：
 
 ```sh
-git clone https://github.com/DRAG0NM/Protean.git
-cd Protean
+git clone https://github.com/DRAG0NM/Protean-DSH.git
+cd Protean-DSH
 npm ci
 npm run build
 dsh plugin add .
 ```
+
+GitHub リポジトリは `Protean-DSH`、npm パッケージ名は `@drag0nm/protean` です。
 
 プロファイル（`dsh web` またはデスクトップアプリ）を再起動すると、Host がビルド済みのプラグインを読み込みます。次のセッションでツールが `protean_*` として現れます。
 
@@ -241,7 +243,7 @@ MCP を話すクライアントは、stdio サーバ経由で同じエンジン�
   "mcpServers": {
     "protean": {
       "command": "node",
-      "args": ["D:\\path\\to\\Protean\\bin\\protean-mcp.js"]
+      "args": ["D:\\path\\to\\Protean-DSH\\bin\\protean-mcp.js"]
     }
   }
 }
