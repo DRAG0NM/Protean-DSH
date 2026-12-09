@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="630" viewBox="0 0 800 630" role="img">
+<title>PCB with 2 footprints, 26 tracks and 0 vias</title>
+<rect class="background" width="800" height="630" fill="#1b1d1f" />
+<g transform="translate(80 80)">
+<rect class="board" x="0" y="0" width="640" height="470" fill="#2b5540" stroke="#497a5f" stroke-width="2" />
+<g class="bottom-copper" data-layer="bottom">
+<line class="track" data-layer="bottom" data-track="t10" x1="233" y1="223" x2="397" y2="223" stroke="#6ea3d8" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="bottom" data-track="t11" x1="397" y1="223" x2="397" y2="269" stroke="#6ea3d8" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="bottom" data-track="t12" x1="397" y1="269" x2="433" y2="269" stroke="#6ea3d8" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="bottom" data-track="t13" x1="433" y1="269" x2="433" y2="263" stroke="#6ea3d8" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="bottom" data-track="t14" x1="203" y1="243" x2="227" y2="243" stroke="#6ea3d8" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="bottom" data-track="t15" x1="227" y1="243" x2="227" y2="273" stroke="#6ea3d8" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="bottom" data-track="t16" x1="227" y1="273" x2="439" y2="273" stroke="#6ea3d8" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="bottom" data-track="t17" x1="439" y1="273" x2="439" y2="243" stroke="#6ea3d8" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="bottom" data-track="t18" x1="439" y1="243" x2="433" y2="243" stroke="#6ea3d8" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="bottom" data-track="t24" x1="233" y1="203" x2="233" y2="197" stroke="#6ea3d8" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="bottom" data-track="t25" x1="233" y1="197" x2="433" y2="197" stroke="#6ea3d8" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="bottom" data-track="t26" x1="433" y1="197" x2="433" y2="203" stroke="#6ea3d8" stroke-width="2" stroke-linecap="round" />
+</g>
+<g class="bottom-pads" data-layer="bottom">
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="1" x="200" y="200" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="2" x="200" y="210" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="3" x="200" y="220" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="4" x="200" y="230" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="5" x="200" y="240" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="6" x="200" y="250" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="7" x="200" y="260" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="8" x="230" y="260" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="9" x="230" y="250" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="10" x="230" y="240" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="11" x="230" y="230" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="12" x="230" y="220" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="13" x="230" y="210" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="14" x="230" y="200" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="1" x="400" y="200" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="2" x="400" y="210" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="3" x="400" y="220" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="4" x="400" y="230" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="5" x="400" y="240" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="6" x="400" y="250" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="7" x="400" y="260" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="8" x="430" y="260" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="9" x="430" y="250" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="10" x="430" y="240" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="11" x="430" y="230" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="12" x="430" y="220" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="13" x="430" y="210" width="6" height="6" fill="#93bbe4" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="14" x="430" y="200" width="6" height="6" fill="#93bbe4" />
+</g>
+<g class="top-copper" data-layer="top">
+<line class="track" data-layer="top" data-track="t1" x1="203" y1="263" x2="203" y2="269" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t2" x1="203" y1="269" x2="403" y2="269" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t3" x1="403" y1="269" x2="403" y2="263" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t4" x1="203" y1="223" x2="227" y2="223" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t5" x1="227" y1="223" x2="227" y2="233" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t6" x1="227" y1="233" x2="233" y2="233" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t7" x1="203" y1="213" x2="197" y2="213" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t8" x1="197" y1="213" x2="197" y2="253" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t9" x1="197" y1="253" x2="203" y2="253" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t19" x1="233" y1="253" x2="397" y2="253" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t20" x1="397" y1="253" x2="397" y2="197" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t21" x1="397" y1="197" x2="427" y2="197" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t22" x1="427" y1="197" x2="427" y2="253" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+<line class="track" data-layer="top" data-track="t23" x1="427" y1="253" x2="433" y2="253" stroke="#e0715a" stroke-width="2" stroke-linecap="round" />
+</g>
+<g class="top-pads" data-layer="top">
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="1" x="200" y="200" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="2" x="200" y="210" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="3" x="200" y="220" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="4" x="200" y="230" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="5" x="200" y="240" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="6" x="200" y="250" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="7" x="200" y="260" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="8" x="230" y="260" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="9" x="230" y="250" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="10" x="230" y="240" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="11" x="230" y="230" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="12" x="230" y="220" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="13" x="230" y="210" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U1" data-pad="14" x="230" y="200" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="1" x="400" y="200" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="2" x="400" y="210" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="3" x="400" y="220" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="4" x="400" y="230" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="5" x="400" y="240" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="6" x="400" y="250" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="7" x="400" y="260" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="8" x="430" y="260" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="9" x="430" y="250" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="10" x="430" y="240" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="11" x="430" y="230" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="12" x="430" y="220" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="13" x="430" y="210" width="6" height="6" fill="#ef947f" />
+<rect class="pad" data-layer="top" data-ref="U2" data-pad="14" x="430" y="200" width="6" height="6" fill="#ef947f" />
+</g>
+<circle class="pad-drill" data-ref="U1" data-pad="1" cx="203" cy="203" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="2" cx="203" cy="213" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="3" cx="203" cy="223" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="4" cx="203" cy="233" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="5" cx="203" cy="243" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="6" cx="203" cy="253" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="7" cx="203" cy="263" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="8" cx="233" cy="263" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="9" cx="233" cy="253" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="10" cx="233" cy="243" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="11" cx="233" cy="233" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="12" cx="233" cy="223" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="13" cx="233" cy="213" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U1" data-pad="14" cx="233" cy="203" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="1" cx="403" cy="203" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="2" cx="403" cy="213" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="3" cx="403" cy="223" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="4" cx="403" cy="233" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="5" cx="403" cy="243" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="6" cx="403" cy="253" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="7" cx="403" cy="263" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="8" cx="433" cy="263" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="9" cx="433" cy="253" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="10" cx="433" cy="243" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="11" cx="433" cy="233" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="12" cx="433" cy="223" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="13" cx="433" cy="213" r="2" fill="#1b1d1f" />
+<circle class="pad-drill" data-ref="U2" data-pad="14" cx="433" cy="203" r="2" fill="#1b1d1f" />
+<text class="silk" x="218" y="197" font-size="28" fill="#e6e3da" text-anchor="middle">U1</text>
+<text class="silk" x="418" y="197" font-size="28" fill="#e6e3da" text-anchor="middle">U2</text>
+</g>
+</svg>

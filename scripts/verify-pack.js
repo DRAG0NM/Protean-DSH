@@ -34,6 +34,7 @@ const REQUIRED = [
   'README.zh-CN.md',
   'README.zh-TW.md',
   'docs/images/banner.svg',
+  'docs/images/icon.svg',
   'docs/images/proteus-majority.png',
 ]
 
@@ -43,6 +44,7 @@ const FORBIDDEN = [
   { label: 'a test file', matches: (file) => file.includes('.test.') },
   { label: 'a build script', matches: (file) => file.startsWith('scripts/') },
   { label: 'an example', matches: (file) => file.startsWith('examples/') },
+  { label: 'a showcase image', matches: (file) => /^docs\/images\/showcase\//.test(file) },
   { label: 'scratch state', matches: (file) => file.startsWith('.tmp/') },
   { label: 'npm cache state', matches: (file) => file.startsWith('.npm-cache/') },
   { label: 'a packed artefact', matches: (file) => file.endsWith('.tgz') },

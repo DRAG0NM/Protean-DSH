@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1390" viewBox="0 0 1100 1390" role="img">
+<title>Schematic with 9 parts and 10 wires</title>
+<rect width="1100" height="1390" fill="#fbfaf6" />
+<rect x="0.5" y="0.5" width="1099" height="1389" fill="none" stroke="#ded9c9" stroke-width="1" />
+<g transform="translate(-80 -80)">
+<rect x="894" y="544" width="12" height="12" fill="#2f5c86" />
+<text x="912" y="542" font-size="26" fill="#2f5c86">Y0</text>
+<rect x="894" y="644" width="12" height="12" fill="#2f5c86" />
+<text x="912" y="642" font-size="26" fill="#2f5c86">Y1</text>
+<rect x="894" y="744" width="12" height="12" fill="#2f5c86" />
+<text x="912" y="742" font-size="26" fill="#2f5c86">Y2</text>
+<rect x="894" y="844" width="12" height="12" fill="#2f5c86" />
+<text x="912" y="842" font-size="26" fill="#2f5c86">Y3</text>
+<rect x="894" y="944" width="12" height="12" fill="#2f5c86" />
+<text x="912" y="942" font-size="26" fill="#2f5c86">Y4</text>
+<rect x="494" y="1044" width="12" height="12" fill="#2f5c86" />
+<text x="512" y="1042" font-size="26" fill="#2f5c86">Y7</text>
+<rect x="894" y="1044" width="12" height="12" fill="#2f5c86" />
+<text x="912" y="1042" font-size="26" fill="#2f5c86">Y5</text>
+<rect x="894" y="1144" width="12" height="12" fill="#2f5c86" />
+<text x="912" y="1142" font-size="26" fill="#2f5c86">Y6</text>
+<line x1="200" y1="450" x2="500" y2="450" stroke="#356b4f" stroke-width="3.5" stroke-linecap="square" />
+<line x1="200" y1="550" x2="500" y2="550" stroke="#356b4f" stroke-width="3.5" stroke-linecap="square" />
+<line x1="200" y1="650" x2="500" y2="650" stroke="#356b4f" stroke-width="3.5" stroke-linecap="square" />
+<line x1="200" y1="750" x2="500" y2="750" stroke="#356b4f" stroke-width="3.5" stroke-linecap="square" />
+<line x1="200" y1="850" x2="500" y2="850" stroke="#356b4f" stroke-width="3.5" stroke-linecap="square" />
+<line x1="200" y1="950" x2="500" y2="950" stroke="#356b4f" stroke-width="3.5" stroke-linecap="square" />
+<line x1="900" y1="200" x2="1100" y2="200" stroke="#356b4f" stroke-width="3.5" stroke-linecap="square" />
+<line x1="900" y1="200" x2="900" y2="450" stroke="#356b4f" stroke-width="3.5" stroke-linecap="square" />
+<line x1="300" y1="1350" x2="500" y2="1350" stroke="#356b4f" stroke-width="3.5" stroke-linecap="square" />
+<line x1="500" y1="1150" x2="500" y2="1350" stroke="#356b4f" stroke-width="3.5" stroke-linecap="square" />
+<rect x="1080" y="140" width="40" height="60" rx="4" fill="#fff6e0" stroke="#a2843f" stroke-width="2.5" /><text x="1100" y="206" font-size="20" fill="#6f6b5c" text-anchor="middle">1</text><text x="1100" y="130" font-size="32" font-weight="600" fill="#33322c" text-anchor="middle">#PWR1</text>
+<rect x="280" y="1350" width="40" height="60" rx="4" fill="#fff6e0" stroke="#a2843f" stroke-width="2.5" /><text x="300" y="1356" font-size="20" fill="#6f6b5c" text-anchor="middle">1</text><text x="300" y="1340" font-size="32" font-weight="600" fill="#33322c" text-anchor="middle">#PWR2</text>
+<rect x="140" y="360" width="120" height="70" fill="#fff6e0" stroke="#a2843f" stroke-width="2.5" /><text x="200" y="456" font-size="20" fill="#6f6b5c" text-anchor="middle">1</text><text x="200" y="350" font-size="32" font-weight="600" fill="#33322c" text-anchor="middle">ST_A</text>
+<rect x="140" y="460" width="120" height="70" fill="#fff6e0" stroke="#a2843f" stroke-width="2.5" /><text x="200" y="556" font-size="20" fill="#6f6b5c" text-anchor="middle">1</text><text x="200" y="450" font-size="32" font-weight="600" fill="#33322c" text-anchor="middle">ST_B</text>
+<rect x="140" y="560" width="120" height="70" fill="#fff6e0" stroke="#a2843f" stroke-width="2.5" /><text x="200" y="656" font-size="20" fill="#6f6b5c" text-anchor="middle">1</text><text x="200" y="550" font-size="32" font-weight="600" fill="#33322c" text-anchor="middle">ST_C</text>
+<rect x="140" y="860" width="120" height="70" fill="#fff6e0" stroke="#a2843f" stroke-width="2.5" /><text x="200" y="956" font-size="20" fill="#6f6b5c" text-anchor="middle">1</text><text x="200" y="850" font-size="32" font-weight="600" fill="#33322c" text-anchor="middle">ST_G1</text>
+<rect x="140" y="660" width="120" height="70" fill="#fff6e0" stroke="#a2843f" stroke-width="2.5" /><text x="200" y="756" font-size="20" fill="#6f6b5c" text-anchor="middle">1</text><text x="200" y="650" font-size="32" font-weight="600" fill="#33322c" text-anchor="middle">ST_G2A</text>
+<rect x="140" y="760" width="120" height="70" fill="#fff6e0" stroke="#a2843f" stroke-width="2.5" /><text x="200" y="856" font-size="20" fill="#6f6b5c" text-anchor="middle">1</text><text x="200" y="750" font-size="32" font-weight="600" fill="#33322c" text-anchor="middle">ST_G2B</text>
+<rect x="600" y="350" width="200" height="900" fill="#fff6e0" stroke="#a2843f" stroke-width="2.5" /><line x1="500" y1="450" x2="600" y2="550" stroke="#7a6a45" stroke-width="2" /><text x="484" y="446" font-size="20" fill="#6f6b5c" text-anchor="end">1</text><line x1="500" y1="550" x2="600" y2="650" stroke="#7a6a45" stroke-width="2" /><text x="484" y="546" font-size="20" fill="#6f6b5c" text-anchor="end">2</text><line x1="500" y1="650" x2="600" y2="750" stroke="#7a6a45" stroke-width="2" /><text x="484" y="646" font-size="20" fill="#6f6b5c" text-anchor="end">3</text><line x1="500" y1="750" x2="600" y2="850" stroke="#7a6a45" stroke-width="2" /><text x="484" y="746" font-size="20" fill="#6f6b5c" text-anchor="end">4</text><line x1="500" y1="850" x2="600" y2="750" stroke="#7a6a45" stroke-width="2" /><text x="484" y="866" font-size="20" fill="#6f6b5c" text-anchor="end">5</text><line x1="500" y1="950" x2="600" y2="850" stroke="#7a6a45" stroke-width="2" /><text x="484" y="966" font-size="20" fill="#6f6b5c" text-anchor="end">6</text><line x1="500" y1="1050" x2="600" y2="950" stroke="#7a6a45" stroke-width="2" /><text x="484" y="1066" font-size="20" fill="#6f6b5c" text-anchor="end">7</text><line x1="500" y1="1150" x2="600" y2="1050" stroke="#7a6a45" stroke-width="2" /><text x="484" y="1166" font-size="20" fill="#6f6b5c" text-anchor="end">8</text><line x1="900" y1="450" x2="800" y2="550" stroke="#7a6a45" stroke-width="2" /><text x="916" y="446" font-size="20" fill="#6f6b5c" text-anchor="start">16</text><line x1="900" y1="550" x2="800" y2="650" stroke="#7a6a45" stroke-width="2" /><text x="916" y="546" font-size="20" fill="#6f6b5c" text-anchor="start">15</text><line x1="900" y1="650" x2="800" y2="750" stroke="#7a6a45" stroke-width="2" /><text x="916" y="646" font-size="20" fill="#6f6b5c" text-anchor="start">14</text><line x1="900" y1="750" x2="800" y2="850" stroke="#7a6a45" stroke-width="2" /><text x="916" y="746" font-size="20" fill="#6f6b5c" text-anchor="start">13</text><line x1="900" y1="850" x2="800" y2="750" stroke="#7a6a45" stroke-width="2" /><text x="916" y="866" font-size="20" fill="#6f6b5c" text-anchor="start">12</text><line x1="900" y1="950" x2="800" y2="850" stroke="#7a6a45" stroke-width="2" /><text x="916" y="966" font-size="20" fill="#6f6b5c" text-anchor="start">11</text><line x1="900" y1="1050" x2="800" y2="950" stroke="#7a6a45" stroke-width="2" /><text x="916" y="1066" font-size="20" fill="#6f6b5c" text-anchor="start">10</text><line x1="900" y1="1150" x2="800" y2="1050" stroke="#7a6a45" stroke-width="2" /><text x="916" y="1166" font-size="20" fill="#6f6b5c" text-anchor="start">9</text><text x="700" y="340" font-size="32" font-weight="600" fill="#33322c" text-anchor="middle">U1</text>
+</g>
+</svg>

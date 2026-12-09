@@ -7,103 +7,159 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.10.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
-  <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
-  <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
-  <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version 0.10.0" src="https://img.shields.io/badge/version-0.10.0-3f8f63?style=flat-square&labelColor=09130f">
+  <img alt="DeepSeek Harness 0.2.2-rc.5" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-173127?style=flat-square&labelColor=09130f">
+  <img alt="node 22.19 ou plus récent" src="https://img.shields.io/badge/node-%E2%89%A522.19-173127?style=flat-square&labelColor=09130f">
+  <img alt="42 outils" src="https://img.shields.io/badge/42-tools-a2843f?style=flat-square&labelColor=09130f">
+  <img alt="licence MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
 </p>
 
-Protean donne à un agent DeepSeek Harness (DSH) un circuit qu'il peut lire, modifier et vérifier. Le schéma est un simple document JSON — coordonnées entières sur une grille, bibliothèque de symboles, fils, jonctions et étiquettes de net — et la netlist, le contrôle des règles électriques, la nomenclature et le dessin en sont tous dérivés.
+Un agent sait lire une fiche technique, mais il ne peut pas ouvrir un éditeur de schématique. L'EDA reste une interface graphique enveloppant un fichier de projet binaire : le circuit n'existe qu'en pixels et dans une base propriétaire, si bien qu'un agent ne peut ni l'inspecter, ni comparer une modification, ni prouver que la netlist correspond toujours au dessin. Faire une capture d'écran de la feuille et demander à un modèle de la décrire jette la seule chose qui compte — la connectivité exacte.
 
-Le moteur ne dépend ni du Harness ni d'un éditeur. Le plugin DSH en est une porte, un serveur Model Context Protocol l'autre. Rien ici n'ouvre d'interface graphique, donc chaque opération est testable, comparable et relisible dans une revue de code ordinaire.
+Protean conserve le circuit sous forme de document JSON canonique — ticks entiers, bibliothèque de symboles, fils, jonctions et étiquettes — et en dérive toutes les autres vues : netlist, contrôle des règles électriques, revue d'ingénierie, nomenclature, simulation à quatre valeurs, bancs de test, PCB deux couches, et EDIF 2.0.0 plus le script de modèles ADI que Proteus importe. Le moteur n'effectue aucune écriture de fichier implicite, chaque outil renvoie du texte, et le schéma et le PCB sont des documents distincts dotés d'historiques indépendants et réversibles.
 
-## Ce que fait Protean aujourd'hui
+## Points forts
 
-| Domaine | Couvert |
-|---|---|
-| Schéma | Bibliothèque de symboles, placement, rotation et miroir, câblage orthogonal, jonctions, étiquettes de net |
-| Connectivité | Dérivation de la netlist avec jonctions en T, points de jonction, règles de croisement et détection de broches orphelines |
-| Vérifications | Broches non connectées, sorties en conflit, étiquettes et noms d'alimentation conflictuels, nets à une broche ou vides, broches hors de la feuille |
-| Revue | Condensateurs de découplage, limitation du courant des LED, entrées flottantes, broches d'IC inutilisées, nets sans nom, composants sans valeur |
-| Placement | Disposition sur grille sans chevauchement, routage orthogonal évitant les obstacles, et un appel qui route un lot de connexions |
-| PCB | Document carte, empreinte, pastille, piste et via ; bibliothèque d'empreintes (DIP-8/14/16, SOIC-8, SOT-23, 0603, 0805, THT-2, TO-92) avec trous métallisés et leur perçage, déduite du schéma ; chaque pastille et chaque piste peut porter son net ; rendu deux couches |
-| Vérifications PCB | Dégagement, courts-circuits, largeur de piste, perçage des vias et des pastilles, cuivre hors carte, extrémités de piste en l'air, plus un contrôle de connectivité géométrique qui liste un fil volant par paire de pastilles non routée |
-| Routage PCB | Routage pastille à pastille évitant les obstacles sur une couche choisie ou par vias, et routage par lot de toutes les pastilles d'un net le long d'un arbre couvrant minimal ; déplacement et rotation d'empreinte ; un historique d'annulation distinct de celui du schéma |
-| Diff | Comparer deux révisions : composants ajoutés, supprimés, déplacés ou revalorisés, et broches passant d'un net à un autre |
-| Simulation | Évaluation à quatre valeurs : niveaux des nets, sorties de portes, conflits, entrées flottantes et oscillation ; échantillonnage horlogé en forme d'onde sur N cycles ; modèles intégrés pour les primitives Proteus et pour `74HC00/02/04/08/32/74/86/138/161/595` |
-| Vérification | Un fichier de banc de test : états de stimulus et niveaux attendus, combinatoires ou après N fronts d'horloge, rapportés cas par cas et en code de sortie CI ; six exemples versionnés tournent à chaque vérification |
-| Sortie | Nomenclature en tableau ou CSV, rendu SVG autonome, export JSON canonique |
-| Échange | Un document EDIF 2.0.0 graphique au dialecte OrCAD 9.2 que Proteus importe par `File > Import ECAD Files`, portant symboles, placement, fils et netlist, plus le script ASCII Data Import qui attache aux composants importés les modèles de simulation fournis par Proteus |
-| Édition | Éditions immuables, annulation et rétablissement sur des documents entiers (le schéma et le PCB gardent des historiques indépendants), import et export |
+- **Un seul document, toutes les vues.** Netlist, ERC, nomenclature, SVG et diff sont des fonctions du même document JSON ; aucune n'est une seconde source de vérité.
+- **La connectivité est exacte.** Des ticks entiers de 0,01 pouce font du « même point » une clé de chaîne, et la sérialisation canonique fait que la même conception produit toujours les mêmes octets.
+- **Contrôlé comme le ferait un ingénieur.** L'ERC couvre les broches non connectées, les conflits de sortie, les collisions d'étiquettes et de noms d'alimentation, les nets à une seule broche et les nets flottants ; la revue y ajoute le découplage, le courant des LED, les entrées flottantes et les broches d'IC inutilisées.
+- **Simulé avant d'être fabriqué.** Évaluation combinatoire à quatre valeurs, formes d'onde horlogées et bancs de test qui rapportent chaque cas et font échouer la CI quand un circuit cesse de correspondre.
+- **Atteint Proteus sans capture d'écran.** Un document EDIF 2.0.0 au dialecte OrCAD 9.2 transporte les symboles, le placement, les fils et la netlist ; un script ADI attache aux composants importés les modèles primitifs propres à Proteus.
+- **Un document PCB, pas une image.** Deux couches de cuivre, pastilles traversantes avec perçages, contrôles de dégagement et de connectivité, analyse des liaisons non routées et routage par arbre couvrant minimal — avec un historique PCB distinct de celui du schéma.
 
-La bibliothèque d'empreintes est un jeu fixe de boîtiers standard, pas une bibliothèque de fabricant. Les boîtiers traversants portent un trou métallisé et un diamètre de perçage explicite : la carte a donc une table de perçages que le contrôle des règles peut faire respecter ; les motifs restent génériques, pas ceux d'un fournisseur. Le moteur n'importe pas de bibliothèque de composants depuis un `.LIB` de fabricant et ne relit pas un projet Proteus. Il écrit un document EDIF que Proteus ouvre — et Proteus compare la netlist du schéma importé à celle du fichier — plus un script ADI qui donne aux composants importés les modèles déjà fournis pour `LOGICSTATE`, `LOGICPROBE` et les portes primitives. Les boîtiers d'IC de fabricant demandent encore un vrai modèle assigné dans Proteus ; le pont ne prétend pas le contraire. La simulation horlogée reste discrète : pas de délais de propagation ni de fenêtres d'établissement et de maintien, un niveau inconnu se propage en `X` au lieu d'être deviné, et une porte inutilisée dans un boîtier multi-portes est signalée non connectée car les règles n'ont pas encore de notion de no-connect. Le côté PCB est un document de travail et un contrôle de règles, pas un dossier de fabrication : pas de sérigraphie, de masque de soudure ni de panélisation. Ce sont les prochaines étapes, pas des promesses.
+## De plus près
+
+<table width="100%">
+  <tr>
+    <td width="50%"><img src="docs/images/showcase/counter-schematic.svg" alt="Schéma du compteur rendu par renderSvg depuis examples/counter"><br><sub><b>Compteur — schéma.</b> Rendu moteur par <code>renderSvg</code> depuis <code>examples/counter</code> : un 74HC74 et un 74HC86 sur une paire d'alimentation commune.</sub></td>
+    <td width="50%"><img src="docs/images/showcase/counter-pcb.svg" alt="PCB du compteur importé avec pcbFromDesign et routé avec routeAllPcb"><br><sub><b>Compteur — PCB.</b> Importé avec <code>pcbFromDesign</code>, routé avec <code>routeAllPcb</code>, contrôlé avec <code>checkPcb</code> : 26 pistes, 0 erreur DRC, 0 connexion non routée.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/showcase/decoder-schematic.svg" alt="Schéma du décodeur 74HC138 rendu par renderSvg depuis examples/decoder"><br><sub><b>Décodeur — schéma.</b> Rendu moteur par <code>renderSvg</code> depuis <code>examples/decoder</code> : un décodeur 3 vers 8 74HC138, chemins d'activation compris.</sub></td>
+    <td width="50%"><img src="docs/images/proteus-majority.png" alt="La conception majority importée dans Proteus 9 Professional et simulée"><br><sub><b>Majority — import réel.</b> <code>examples/majority</code> ouvert dans Proteus 9 Professional avec le script ADI appliqué : trois NAND à deux entrées et un NAND à trois entrées, <code>Y = AB + AC + BC</code>.</sub></td>
+  </tr>
+</table>
+
+Chaque image de vitrine est une sortie du moteur, régénérée par `npm run showcase` ; le panneau Proteus est une capture d'écran d'un import réel, pas une maquette. Les règles visuelles qui sous-tendent la bannière et les rendus sont dans [docs/design-language.md](docs/design-language.md).
 
 ## Installation
 
-Protean n'est pas encore sur npm. Installez-le depuis un clone :
+Protean n'est pas encore sur npm. Compilez-le depuis un clone, puis ajoutez le dossier comme plugin :
 
 ```sh
 git clone https://github.com/DRAG0NM/Protean.git
 cd Protean
 npm ci
 npm run build
-dsh plugin --profile web add .
+dsh plugin add .
 ```
 
 Redémarrez le profil (`dsh web`, ou l'application de bureau) pour que le Host charge le plugin compilé. Les outils apparaissent en `protean_*` dans la session suivante.
 
-Le paquet déclare `dsh.bundle.patch`, donc `dsh plugin add` le traite comme un bundle. Les paquets Harness qu'il importe sont volontairement des peerDependencies : une seconde copie physique de `@deepseek-ai/dsh-tools` masquerait celle du Harness en cours et scinderait le registre d'outils.
+Le paquet déclare `dsh.bundle.patch`, donc `dsh plugin add` le traite comme un bundle. Les paquets Harness qu'il importe sont **volontairement des peer dependencies** : une seconde copie physique de `@deepseek-ai/dsh-tools` masquerait la copie du Harness en cours d'exécution et scinderait le registre d'outils en deux. Installez ce paquet à côté du Harness ; n'ajoutez pas une seconde copie de ces paquets Harness dans le même espace de travail.
 
 ## Outils
 
-| Outil | Rôle |
+Les outils suivent le flux de travail plutôt que l'arborescence des sources. Six étapes couvrent l'édition, l'analyse, la simulation, le placement, le PCB et l'échange ; la référence complète se trouve dans le bloc repliable juste en dessous.
+
+| Étape | Question à laquelle elle répond | Périmètre |
+|---|---|---|
+| **Éditer** | Qu'y a-t-il sur la feuille, et comment est-ce connecté ? | 13 outils — symboles, composants, fils, jonctions, étiquettes, annulation et rétablissement |
+| **Analyser** | Le dessin signifie-t-il ce qu'il en a l'air ? | 6 outils — netlist, ERC, nomenclature, revue d'ingénierie, résumé, diff de révisions |
+| **Simuler** | Que fait-il, à l'instant et dans le temps ? | 3 outils — évaluation combinatoire, forme d'onde horlogée, banc de test |
+| **Placer** | Où vont les composants, et comment les fils les atteignent-ils ? | 3 outils — placement sur grille, un routage, un lot de routages |
+| **PCB** | La carte peut-elle être vérifiée, modifiée et exportée ? | 12 outils — import, état, DRC, liaisons non routées, déplacement, rotation, routage, rendu, export, annulation et rétablissement |
+| **Transmettre** | Comment la conception sort-elle du moteur ? | 5 outils — SVG, JSON canonique, EDIF, ADI, import |
+
+<details>
+<summary>Référence complète des outils (42 outils)</summary>
+
+### Édition du schéma et historique
+
+| Outil | Ce qu'il fait |
 |---|---|
-| `protean_library` | Lister les symboles plaçables avec leur nombre de broches |
-| `protean_package_list` | Lister les empreintes de la bibliothèque PCB avec leur nombre de pastilles |
+| `protean_library` | Lister les symboles de schéma plaçables, avec leur nombre de broches |
+| `protean_package_list` | Lister les empreintes de la bibliothèque de boîtiers PCB, avec leur nombre de pastilles |
 | `protean_new` | Démarrer un schéma vide dans cette session |
-| `protean_status` | Rapporter le contenu de la feuille et la disponibilité de l'annulation |
-| `protean_add_part` | Placer un composant et renvoyer son repère |
+| `protean_status` | Rapporter le contenu de la feuille et la disponibilité de l'annulation ou du rétablissement |
+| `protean_add_part` | Placer un composant et renvoyer son repère de référence |
 | `protean_update_part` | Déplacer, tourner, mettre en miroir ou revaloriser un composant placé |
 | `protean_delete_part` | Supprimer un composant et les fils qui aboutissaient à ses broches |
-| `protean_connect` | Relier deux broches, en ajoutant les jonctions nécessaires |
+| `protean_connect` | Relier deux broches, en ajoutant des jonctions là où il en faut |
 | `protean_wire` | Tracer des fils orthogonaux entre deux points |
-| `protean_junction` | Ajouter une jonction pour réunir des fils qui se croisent ou se superposent |
+| `protean_junction` | Ajouter une jonction pour que des fils qui se croisent ou se superposent se rejoignent |
 | `protean_label` | Nommer un net |
+| `protean_undo` | Reculer le schéma d'une édition |
+| `protean_redo` | Avancer le schéma d'une édition annulée |
+
+### Analyse et revue
+
+| Outil | Ce qu'il fait |
+|---|---|
 | `protean_netlist` | Dériver les nets et lister les broches de chacun |
 | `protean_check` | Lancer le contrôle des règles électriques |
 | `protean_bom` | Regrouper les composants en nomenclature, en tableau ou en CSV |
-| `protean_review` | Relire le design comme un ingénieur : découplage, courant des LED, entrées flottantes |
+| `protean_review` | Relire la conception comme un ingénieur : découplage, courant des LED, entrées flottantes, broches d'IC inutilisées, nets sans étiquette, composants sans valeur |
 | `protean_digest` | Résumer le schéma en JSON lisible par machine |
+| `protean_diff` | Comparer deux révisions, en séparant les changements de document des changements de connectivité |
+
+### Simulation et vérification
+
+| Outil | Ce qu'il fait |
+|---|---|
 | `protean_simulate` | Évaluer le réseau logique et rapporter le niveau de chaque net et les conflits |
 | `protean_simulate_clocked` | Faire avancer le circuit cycle par cycle et enregistrer une forme d'onde |
-| `protean_testbench` | Exécuter des niveaux attendus sur le schéma et rapporter succès ou échec |
+| `protean_testbench` | Exécuter des niveaux de net attendus sur le schéma et rapporter succès ou échec |
+
+### Placement et routage
+
+| Outil | Ce qu'il fait |
+|---|---|
 | `protean_autoplace` | Disposer les composants sur une grille sans chevauchement des corps |
-| `protean_route` | Router une connexion en contournant les corps de symbole |
-| `protean_route_all` | Router un lot de connexions en un seul appel, en contournant les corps |
-| `protean_pcb_check` | Lancer le contrôle des règles sur la carte de la session ou un document donné |
-| `protean_pcb_render` | Rendre un document PCB en SVG autonome |
-| `protean_pcb_from_design` | Construire un PCB à partir des nets du schéma et de la bibliothèque d'empreintes |
-| `protean_pcb_status` | Rapporter la carte, le résumé des règles, les fils volants et l'état d'annulation PCB |
-| `protean_pcb_ratsnest` | Lister un fil volant par paire de pastilles non connectée, pour chaque net multi-pastilles |
+| `protean_route` | Router une connexion en contournant les corps de symboles |
+| `protean_route_all` | Router un lot de connexions en contournant les corps de symboles en un seul appel |
+
+### PCB
+
+| Outil | Ce qu'il fait |
+|---|---|
+| `protean_pcb_from_design` | Construire un PCB à partir des nets du schéma, en utilisant la bibliothèque de boîtiers |
+| `protean_pcb_status` | Rapporter la carte, le résumé de ses règles, ses liaisons non routées et l'état d'annulation du PCB |
+| `protean_pcb_check` | Lancer le contrôle des règles de conception sur la carte de la session ou sur un document donné |
+| `protean_pcb_ratsnest` | Lister une liaison non routée par paire de pastilles non connectées, pour chaque net multi-pastilles |
 | `protean_pcb_move_footprint` | Déplacer une empreinte vers une position absolue sur la carte |
 | `protean_pcb_rotate_footprint` | Tourner une empreinte de 90, 180 ou 270 degrés autour de son origine |
 | `protean_pcb_route` | Router une connexion pastille à pastille, à l'écart des autres nets, éventuellement par vias |
-| `protean_pcb_route_all` | Router toutes les pastilles des nets choisis le long d'un arbre couvrant minimal |
-| `protean_pcb_undo` | Revenir d'une édition PCB sans toucher à l'historique du schéma |
-| `protean_pcb_redo` | Rétablir une édition PCB annulée |
-| `protean_pcb_export` | Renvoyer la carte en JSON canonique |
-| `protean_diff` | Comparer deux révisions, en séparant changements de document et de connectivité |
-| `protean_render` | Rendre la feuille en document SVG autonome |
-| `protean_export` | Renvoyer tout le design en JSON canonique |
+| `protean_pcb_route_all` | Router toutes les pastilles des nets sélectionnés le long d'un arbre couvrant minimal |
+| `protean_pcb_render` | Produire un document PCB en SVG autonome |
+| `protean_pcb_export` | Renvoyer la carte en texte JSON canonique |
+| `protean_pcb_undo` | Reculer le PCB d'une édition, sans toucher à l'historique du schéma |
+| `protean_pcb_redo` | Avancer le PCB d'une édition annulée |
+
+### Documents et échange
+
+| Outil | Ce qu'il fait |
+|---|---|
+| `protean_render` | Produire la feuille en document SVG autonome |
+| `protean_export` | Renvoyer toute la conception en texte JSON canonique |
 | `protean_export_edif` | Écrire la feuille en EDIF 2.0.0 graphique compatible OrCAD, importable par Proteus |
-| `protean_export_adi` | Écrire le script ASCII Data Import qui attache les modèles de simulation aux composants importés |
-| `protean_import` | Remplacer le design ouvert par un document exporté |
-| `protean_undo` | Revenir d'une édition du schéma |
-| `protean_redo` | Rétablir une édition annulée du schéma |
+| `protean_export_adi` | Écrire le script Proteus ASCII Data Import qui attache les modèles de simulateur aux composants importés |
+| `protean_import` | Remplacer la conception ouverte par un document exporté |
 
-Quarante-deux outils, tous sur le même moteur. Les designs vivent en mémoire, par session. Protean n'écrit pas de fichiers : `protean_export`, `protean_pcb_export`, `protean_render` et `protean_export_edif` renvoient du texte, et l'agent l'enregistre avec son propre outil de fichiers, si bien que chaque écriture passe par la politique de bac à sable du Harness au lieu de la contourner.
+</details>
 
-## Le document de design
+Les conceptions vivent en mémoire, indexées par session. Protean n'écrit pas de fichiers : `protean_export`, `protean_pcb_export`, `protean_render` et `protean_export_edif` renvoient du texte, et l'agent l'enregistre avec son propre outil de système de fichiers, si bien que chaque écriture reste sous la politique de bac à sable du Harness au lieu de la contourner.
+
+## Invariants de conception et frontières de confiance
+
+- **Aucune E/S de fichier implicite.** Les fonctions du moteur et des outils renvoient des données ; aucun chemin n'est ouvert, écrit ni supprimé. Le seul moyen pour un document d'atteindre le disque est que l'appelant enregistre le texte renvoyé.
+- **Une seule copie du Harness, par contrat.** Les peer dependencies tiennent une seconde copie de `@deepseek-ai/dsh-tools` hors de l'arbre ; scinder le registre d'outils est la défaillance que cette conception refuse de livrer.
+- **Aucune exemption pour les nets inconnus.** Une pastille ou une piste sans net connu est traitée comme du cuivre bloquant par le DRC et le routage, jamais comme « probablement le même net ».
+- **Un net absent fait échouer un banc de test.** Si la conception n'a pas ce net, le cas rapporte `(missing)` et échoue ; il n'est pas lu silencieusement comme `Z`.
+- **Les composants non pris en charge sont nommés, pas devinés.** Un composant pour lequel le simulateur n'a pas de modèle — `NE555` est le cas versionné — rapporte `unsupported-part` au lieu de flotter silencieusement.
+- **La recherche est bornée.** Le routage reste dans le cadre de la carte, et le routeur s'arrête à la limite de son treillis de recherche, `maxNodes` (250 000 par défaut) plutôt que de renvoyer un chemin qui traverse du cuivre.
+
+## Le document de conception
 
 ```json
 {
@@ -118,26 +174,29 @@ Quarante-deux outils, tous sur le même moteur. Les designs vivent en mémoire, 
 }
 ```
 
-Les coordonnées sont des ticks entiers de 0,01 pouce. L'entier rend la connectivité exacte : une jonction et une extrémité de fil au même endroit partagent une clé, sans tolérance flottante à régler. La sérialisation est canonique — composants, fils, jonctions et étiquettes sont triés et normalisés — donc le même schéma produit toujours les mêmes octets, et un diff veut dire quelque chose.
+Les coordonnées sont des ticks entiers de 0,01 pouce. Les entiers gardent la connectivité exacte : une jonction et une extrémité de fil au même endroit partagent une clé, sans tolérance à virgule flottante à régler. La sérialisation est canonique — composants, fils, jonctions et étiquettes sont triés et normalisés — donc le même schéma produit toujours les mêmes octets et un diff veut dire quelque chose.
 
-### Vérifier un design
+Le format et les décisions qui le sous-tendent sont dans [docs/design.md](docs/design.md).
+
+### Vérifier une conception
 
 Les six exemples versionnés contiennent chacun tout le flux de travail dans un répertoire : un schéma, un banc de test à côté, le même schéma exporté pour Proteus avec le script de modèles, et une commande.
 
-| Exemple | Contenu |
+| Exemple | Ce que c'est |
 |---|---|
 | `nand` | Une porte NAND 74HC00 attaquée par deux états logiques ; vérifie la table de vérité |
 | `toggle` | Un 74HC74 rebouclé sur lui-même ; vérifie Q après un, deux et quatre fronts montants |
-| `majority` | Le classique `Y = AB + AC + BC` en NAND seuls, bâti sur les primitives de simulation Proteus |
+| `majority` | Le classique `Y = AB + AC + BC` en NAND seuls, bâti sur les primitives du simulateur Proteus |
 | `half-adder` | Un 74HC08 et un 74HC86 ; couvre toute la table de vérité |
 | `counter` | Un 74HC74 et un 74HC86 sur une paire d'alimentation commune ; un cas d'alimentation et quatre fronts montants |
-| `decoder` | Un 74HC138 ; la table 3 vers 8 et tous les chemins d'inhibition |
+| `decoder` | Un 74HC138 ; la table 3 vers 8 et tous les chemins de désactivation |
 
 ```sh
 npm run build
 npm run verify:design
 npm run verify:edif
 npm run verify:pack
+npm run showcase       # régénérer docs/images/showcase/*.svg depuis le compteur et le décodeur
 ```
 
 ```text
@@ -148,17 +207,18 @@ ok only second input high
 ok both inputs high
 ```
 
-`npm run verify:design` exécute le banc de test de chaque exemple et imprime ses cas ; il sort en code non nul quand le circuit cesse de tenir ses promesses, ce qui permet de relire un schéma en CI comme n'importe quel autre artefact. `npm run verify:edif` vérifie que chaque `design.edf` et `design.adi` versionné correspond toujours octet pour octet à la sortie du moteur et a la forme attendue par Proteus. `npm run verify:pack` demande à `npm pack --dry-run` ce qui serait publié et échoue si un fichier nécessaire au consommateur manque ou si de l'état du dépôt s'est glissé dans le paquet.
-
-Le format et les décisions qui le sous-tendent sont dans [docs/design.md](https://github.com/DRAG0NM/Protean/blob/main/docs/design.md).
+`npm run verify:design` exécute le banc de test de chaque exemple et imprime ses cas ; il sort avec un code non nul quand un circuit cesse de correspondre à ses attentes, ce qui permet de relire un schéma en CI comme n'importe quel autre artefact. `npm run verify:edif` vérifie que chaque `design.edf` et `design.adi` versionné correspond toujours octet pour octet à la sortie du moteur et a la forme que Proteus attend. `npm run verify:pack` demande à `npm pack --dry-run` ce qui serait publié et échoue quand un fichier nécessaire au consommateur manque ou que de l'état du dépôt s'est glissé dans le paquet. `npm run showcase` produit le rendu du schéma du compteur, du PCB du compteur routé et du schéma du décodeur ; il s'interrompt à la moindre erreur DRC ou connexion non routée, et l'exécuter deux fois doit laisser l'arbre inchangé.
 
 ## Ouvrir la feuille dans Proteus
 
-Les mêmes données peuvent quitter le moteur sous forme de document EDIF 2.0.0 au dialecte OrCAD Capture 9.2, celui que Labcenter documente pour `File > Import ECAD Files` dans Proteus. Le fichier exporté porte le dessin des symboles, le placement, les fils et la netlist ; Proteus reconstruit le schéma puis compare sa propre netlist à celle du fichier.
+Les mêmes données de conception peuvent quitter le moteur sous forme de document EDIF 2.0.0 au dialecte OrCAD Capture 9.2, celui que Labcenter documente pour `File > Import ECAD Files` dans Proteus. Le fichier exporté porte le dessin des symboles, le placement, les fils et la netlist ; Proteus reconstruit le schéma puis compare sa propre netlist à celle du fichier.
 
-| | |
-|---|---|
-| ![La feuille majority importée dans Proteus](docs/images/proteus-majority.png) | Le design `examples/majority` importé dans Proteus 9 Professional et simulé : trois NAND à deux entrées et un NAND à trois entrées câblés en `Y = AB + AC + BC`, avec trois états logiques et une sonde. |
+L'import n'est que la première moitié. Proteus crée des composants de bibliothèque ordinaires à partir des symboles EDIF — le dessin et la connectivité sont corrects, mais le modèle de simulation intégré ne fait pas partie d'un symbole importé. Le moteur écrit donc aussi un script ASCII Data Import à côté de la feuille (`protean_export_adi`, `design.adi`), qui attache le modèle primitif Proteus correspondant par nom de composant :
+
+1. `File > Import ECAD Files` → choisir `design.edf`, cliquer sur **Continue**.
+2. Fermer l'onglet ECAD Importer pour que le projet soit transmis.
+3. `Tools > ASCII Data Import Tool` → choisir `design.adi`.
+4. Lancer la simulation (**F12**) ; cliquer sur un `LOGICSTATE` pour le basculer.
 
 ```sh
 node scripts/export-edif.js examples/majority/design.json examples/majority/design.edf
@@ -166,16 +226,9 @@ node scripts/export-edif.js examples/majority/design.json examples/majority/desi
 # puis enregistrer le texte renvoyé en design.edf et design.adi
 ```
 
-L'import n'est que la première moitié. Proteus crée des composants de bibliothèque ordinaires à partir des symboles EDIF — le dessin et la connectivité sont corrects, mais le modèle de simulation intégré ne fait pas partie d'un symbole importé. Le moteur écrit donc aussi un script ASCII Data Import à côté de la feuille (`protean_export_adi`, `design.adi`), qui attache le modèle primitif Proteus correspondant par nom de composant :
+Le script couvre les composants dont Proteus définit lui-même les noms — `LOGICSTATE`, `LOGICPROBE`, `NOT`, `AND_2`, `OR_2`, `NAND_2`, `NOR_2`, `XOR_2`, `AND_3`, `OR_3`, `NAND_3`, `NOR_3` — donc une conception bâtie sur ces composants simule sans aucune assignation manuelle de modèle. Les circuits intégrés de fabricant comme `74HC00` sont un autre problème : Proteus n'a pas de primitive pour eux, il leur faut un vrai modèle de composant, et le pont ne prétend pas le contraire pour l'instant.
 
-1. `File > Import ECAD Files` → choisir `design.edf`, cliquer **Continue**.
-2. Fermer l'onglet ECAD Importer pour livrer le projet.
-3. `Tools > ASCII Data Import Tool` → choisir `design.adi`.
-4. Lancer la simulation (**F12**) ; cliquer un `LOGICSTATE` pour le basculer.
-
-Le script couvre les composants dont Proteus définit lui-même le nom — `LOGICSTATE`, `LOGICPROBE`, `NOT`, `AND_2`, `OR_2`, `NAND_2`, `NOR_2`, `XOR_2`, `AND_3`, `OR_3`, `NAND_3`, `NOR_3` — donc un design bâti sur ces composants simule sans assignation manuelle de modèle. Les boîtiers de fabricant comme `74HC00` sont un autre problème : Proteus n'a pas de primitive pour eux, il faut un vrai modèle, et le pont ne prétend pas encore le contraire.
-
-Deux règles de disposition comptent pour l'import, et les exemples les respectent : une broche porte un seul fil (Proteus supprime une broche sur laquelle aboutissent deux fils à l'import), et les fils ne doivent pas traverser le corps d'un symbole.
+Deux règles de disposition comptent pour l'import, et les exemples les respectent : une broche ne porte qu'un seul fil (Proteus supprime une broche sur laquelle aboutissent deux fils lors de l'import du document), et les fils ne doivent pas être tracés à travers le corps d'un symbole.
 
 Les six exemples livrent chacun un `design.edf` et un `design.adi` à côté du JSON, et `npm run verify:edif` vérifie que les fichiers versionnés correspondent toujours au moteur octet pour octet.
 
@@ -194,7 +247,7 @@ Les clients qui parlent MCP peuvent utiliser le même moteur via un serveur stdi
 }
 ```
 
-Le serveur répond à `initialize`, `tools/list` et `tools/call`, et un processus détient un design.
+Le serveur répond à `initialize`, `tools/list` et `tools/call`, et un processus détient une seule conception.
 
 ## Développement
 
@@ -202,28 +255,31 @@ La chaîne d'outils est testée sur Node 24 ; le `dist` publié est du JavaScrip
 
 ```sh
 npm ci
-npm run build      # tsc : src/*.ts -> dist/*.js, imports réécrits en .js
+npm run build      # tsc : src/*.ts -> dist/*.js avec imports .js réécrits
 npm run typecheck
 npm test           # tests unitaires, exécutés directement depuis TypeScript
 npm run verify     # vérifications de bout en bout sur dist, canal MCP inclus
 npm run verify:design  # le banc de test de chaque exemple
 npm run verify:edif    # les EDIF et ADI de chaque exemple face au moteur
 npm run verify:pack    # les fichiers que npm publierait
-npm run examples   # régénérer les JSON, SVG, EDF et ADI des exemples
+npm run examples   # régénérer les fichiers JSON, SVG, EDF et ADI des exemples
+npm run showcase   # régénérer les SVG de vitrine rendus par le moteur pour le README
 npm run check      # typecheck, tests, build, smoke et les six exemples
 ```
 
-Les tests unitaires importent directement les sources TypeScript : Node retire les types, donc il n'y a pas d'étape de build entre une modification et un résultat. Ils tournent avec `--test-isolation=none`, qui garde le lanceur dans un seul processus — indispensable dans les bacs à sable qui refusent de lancer des sous-processus, et plus rapide partout ailleurs.
+Les tests unitaires importent directement les sources TypeScript : Node retire les types, donc il n'y a pas d'étape de build entre une modification et un résultat. Ils tournent avec `--test-isolation=none`, ce qui garde le lanceur dans un seul processus — c'est indispensable dans les bacs à sable qui refusent de lancer des sous-processus, et c'est plus rapide partout.
+
+Le packaging, l'entrée d'index du plugin et la liste de contrôle de publication sont dans [docs/publishing.md](docs/publishing.md).
 
 ## Feuille de route
 
 - Bibliothèques de composants : lire un `.LIB` de fabricant dans le modèle de symboles, avec correspondance des broches et propriétés.
-- Sémantique no-connect : marquer une broche de porte inutilisée comme volontairement non connectée pour que le contrôle des règles reste silencieux.
-- Édition PCB : le placement d'empreintes est scriptable (déplacer, tourner, router par lot), mais il n'y a que deux couches de cuivre ; sérigraphie, masque de soudure, couches supplémentaires et dossier de fabrication ne sont pas encore construits.
-- Aide au placement : un placement qui raisonne sur le coût de routage, et un routage qui évite aussi les fils existants, les corps de symboles et les broches.
+- Sémantique no-connect : marquer une broche de porte inutilisée comme volontairement non connectée pour que le contrôle des règles reste silencieux à son sujet.
+- Édition de PCB : le placement d'empreintes est scriptable (déplacer, tourner, routage par lot), mais il n'y a que deux couches de cuivre ; sérigraphie, masque de soudure, couches supplémentaires et passation en fabrication ne sont pas encore construits.
+- Assistance au placement : un placement qui raisonne sur le coût de routage, et un routage qui évite les fils existants ainsi que les corps de symboles et les broches.
 - Micrologiciel : un aller-retour de compilation, pour qu'un programme puisse piloter les nets simulés.
-- Modèles Proteus pour les IC de fabricant : les portes primitives et les stimuli interactifs emportent déjà leurs modèles, mais un `74HC00` ou un `74HC74` demande encore un vrai modèle assigné dans Proteus.
-- Échange inverse : relire un EDIF OrCAD ou un projet/netlist Proteus dans le document de design.
+- Modèles Proteus pour les IC de fabricant : les portes primitives et les stimuli interactifs emportent déjà leurs modèles de simulateur, mais un `74HC00` ou un `74HC74` demande encore un vrai modèle de composant assigné dans Proteus.
+- Échange inverse : relire un EDIF OrCAD ou un projet/netlist Proteus dans le document de conception.
 
 ## Licence
 

@@ -7,54 +7,74 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.10.0-3a3a3a?style=flat-square&labelColor=1b1b1b">
-  <img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-3a3a3a?style=flat-square&labelColor=1b1b1b">
-  <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.19-3a3a3a?style=flat-square&labelColor=1b1b1b">
-  <img alt="license" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="version 0.10.0" src="https://img.shields.io/badge/version-0.10.0-3f8f63?style=flat-square&labelColor=09130f">
+  <img alt="DeepSeek Harness 0.2.2-rc.5" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-173127?style=flat-square&labelColor=09130f">
+  <img alt="node 22.19 or newer" src="https://img.shields.io/badge/node-%E2%89%A522.19-173127?style=flat-square&labelColor=09130f">
+  <img alt="42 tools" src="https://img.shields.io/badge/42-tools-a2843f?style=flat-square&labelColor=09130f">
+  <img alt="license MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
 </p>
 
-Protean gives a DeepSeek Harness (DSH) agent a circuit it can read, edit and check. A schematic is kept as a plain JSON document — integer grid coordinates, a symbol library, wires, junctions and labels — and the netlist, the electrical rules check, the bill of materials and the drawing are all derived from that document.
+An agent can read a datasheet, but it cannot open a schematic editor. EDA is still a GUI wrapped around a binary project file: the circuit exists as pixels and a proprietary database, so an agent can neither inspect it, diff a change to it, nor prove that the netlist still matches the drawing. Screenshotting the sheet and asking a model to describe it throws away the only thing that matters — the exact connectivity.
 
-The engine has no dependency on the Harness or on any editor. The DSH plugin is one door into it; a Model Context Protocol server is the other. Nothing here opens a GUI, so every operation is testable, diffable and reviewable in a normal code review.
+Protean keeps the circuit as a canonical JSON document — integer ticks, a symbol library, wires, junctions and labels — and derives every other view from it: netlist, electrical rules check, engineering review, bill of materials, four-valued simulation, testbenches, a two-layer PCB, and EDIF 2.0.0 plus the ADI model script that Proteus imports. The engine performs no implicit file writes, every tool returns text, and the schematic and PCB are separate documents with independent, reversible histories.
 
-## What it does today
+## Highlights
 
-| Area | Covered |
-|---|---|
-| Schematic | Symbol library, placement, rotation and mirroring, orthogonal wiring, junctions, net labels |
-| Connectivity | Netlist derivation with T joints, junctions, crossing rules and stranded-pin detection |
-| Checks | Unconnected pins, output conflicts, conflicting labels and power names, single-pin and floating nets, pins off the sheet |
-| Review | Decoupling capacitors, LED current limiting, floating inputs, unused IC pins, unlabelled nets, parts without a value |
-| Layout | Grid placement without overlaps, obstacle-avoiding orthogonal routing, and one call that routes a batch of connections |
-| PCB | Board, footprint, pad, track and via document; a package library (DIP-8/14/16, SOIC-8, SOT-23, 0603, 0805, THT-2, TO-92) with plated through holes and their drills, mapped from the schematic; each pad and track can carry its net; two-layer rendering |
-| PCB checks | Clearance, shorts, track width, via and pad drill, off-board copper and dangling track ends, plus a geometric connectivity check that lists one flywire per unrouted pad pair |
-| PCB routing | Obstacle-avoiding pad-to-pad routing on a chosen layer or through vias, and batch routing of every pad of a net along a minimum spanning tree; footprint move and rotate; an undo history separate from the schematic's |
-| Diff | Compare two revisions: parts added, removed, moved or revalued, and pins moving between nets |
-| Simulation | Four-valued evaluation: net levels, gate outputs, contention, floating inputs and oscillation; clocked sampling into a waveform over N cycles; built-in models for the Proteus primitives and for `74HC00/02/04/08/32/74/86/138/161/595` |
-| Verification | A testbench file: stimulus states and expected net levels, either combinational or after N clock edges, reported per case and as a CI exit code; six checked-in examples run on every check |
-| Output | Bill of materials as a table or CSV, standalone SVG rendering, canonical JSON export |
-| Interchange | A graphical EDIF 2.0.0 document in the OrCAD 9.2 dialect that Proteus imports with `File > Import ECAD Files`, carrying symbols, placement, wires and the netlist, plus the ASCII Data Import script that attaches Proteus's built-in simulator models to the imported parts |
-| Editing | Immutable edits, undo and redo over whole documents (the schematic and the PCB keep independent histories), import and export |
+- **One document, every view.** Netlist, ERC, BOM, SVG and diff are functions of the same JSON document; none of them is a second source of truth.
+- **Connectivity is exact.** Integer 0.01-inch ticks make "the same point" a string key, and canonical serialization makes the same design produce the same bytes every time.
+- **Checked like an engineer would.** ERC covers unconnected pins, output conflicts, label and power collisions, single-pin and floating nets; the review adds decoupling, LED current, floating inputs and unused IC pins.
+- **Simulated before it is fabricated.** Four-valued combinational evaluation, clocked waveforms, and testbenches that report every case and fail CI when a circuit stops matching.
+- **Reaches Proteus without a screenshot.** An OrCAD 9.2 EDIF 2.0.0 document carries symbols, placement, wires and netlist; an ADI script attaches Proteus's own primitive models to the imported parts.
+- **A PCB document, not a picture.** Two copper layers, through-hole pads with drills, clearance and connectivity checks, flywire analysis and minimum-spanning-tree routing — with a PCB history separate from the schematic's.
 
-The package library is a fixed set of standard packages, not a vendor library. Through-hole packages carry a plated hole with an explicit drill diameter, so the board has a hole table and the rule check can enforce it; the land patterns are still generic, not a supplier's. The engine does not import a device library from a vendor `.LIB`, and it does not read a Proteus project back. It does write an EDIF document that Proteus opens — and Proteus verifies the imported schematic's netlist against the one in the file — plus an ADI script that gives the imported parts the simulator models Proteus already ships for `LOGICSTATE`, `LOGICPROBE` and the primitive gates. Vendor IC packages still need a real model assigned in Proteus; the bridge does not pretend otherwise. The clocked simulation is discrete: there are no propagation delays or setup and hold windows, an unknown level propagates as `X` instead of being guessed, and an unused gate inside a multi-gate package is reported as unconnected because the rules have no no-connect concept yet. The PCB side is a working document and rule check, not a fabrication handoff: it has no silkscreen, solder mask or panelisation. Those are the next steps, not claims.
+## A closer look
+
+<table width="100%">
+  <tr>
+    <td width="50%"><img src="docs/images/showcase/counter-schematic.svg" alt="Counter schematic rendered by renderSvg from examples/counter"><br><sub><b>Counter — schematic.</b> Engine render by <code>renderSvg</code> from <code>examples/counter</code>: a 74HC74 and a 74HC86 on one shared supply pair.</sub></td>
+    <td width="50%"><img src="docs/images/showcase/counter-pcb.svg" alt="Counter PCB imported with pcbFromDesign and routed with routeAllPcb"><br><sub><b>Counter — PCB.</b> Imported with <code>pcbFromDesign</code>, routed with <code>routeAllPcb</code>, checked with <code>checkPcb</code>: 26 tracks, 0 DRC errors, 0 unrouted connections.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/showcase/decoder-schematic.svg" alt="74HC138 decoder schematic rendered by renderSvg from examples/decoder"><br><sub><b>Decoder — schematic.</b> Engine render by <code>renderSvg</code> from <code>examples/decoder</code>: a 74HC138 3-to-8 decoder, its enable paths included.</sub></td>
+    <td width="50%"><img src="docs/images/proteus-majority.png" alt="The majority design imported into Proteus 9 Professional and simulated"><br><sub><b>Majority — real import.</b> <code>examples/majority</code> opened in Proteus 9 Professional with the ADI script applied: three two-input NANDs and one three-input NAND, <code>Y = AB + AC + BC</code>.</sub></td>
+  </tr>
+</table>
+
+Every showcase image is engine output, regenerated by `npm run showcase`; the Proteus panel is a screenshot of a real import, not a mockup. The visual rules behind the banner and the renders are in [docs/design-language.md](docs/design-language.md).
 
 ## Install
 
-Protean is not on npm yet. Install it from a checkout:
+Protean is not on npm yet. Build it from a checkout and add the folder as a plugin:
 
 ```sh
 git clone https://github.com/DRAG0NM/Protean.git
 cd Protean
 npm ci
 npm run build
-dsh plugin --profile web add .
+dsh plugin add .
 ```
 
 Restart the profile (`dsh web`, or the Desktop app) so the Host loads the built plugin. The tools appear as `protean_*` in the next session.
 
-The package declares `dsh.bundle.patch`, so `dsh plugin add` treats it as a bundle. The Harness packages it imports are peer dependencies on purpose: a second physical copy of `@deepseek-ai/dsh-tools` would shadow the running Harness copy and split the tool registry.
+The package declares `dsh.bundle.patch`, so `dsh plugin add` treats it as a bundle. The Harness packages it imports are **peer dependencies on purpose**: a second physical copy of `@deepseek-ai/dsh-tools` would shadow the running Harness copy and split the tool registry in two. Install this package beside the Harness; do not add a second copy of those Harness packages to the same workspace.
 
 ## Tools
+
+The tools follow the workflow rather than the source tree. Six stages cover authoring, analysis, simulation, layout, PCB and interchange; the complete reference is one fold below.
+
+| Stage | Question it answers | Scope |
+|---|---|---|
+| **Author** | What is on the sheet, and how is it connected? | 13 tools — symbols, parts, wires, junctions, labels, undo and redo |
+| **Analyse** | Does the drawing mean what it looks like? | 6 tools — netlist, ERC, BOM, engineering review, digest, revision diff |
+| **Simulate** | What does it do, now and over time? | 3 tools — combinational evaluation, clocked waveform, testbench |
+| **Lay out** | Where do the parts go, and how do the wires reach them? | 3 tools — grid placement, one route, a batch of routes |
+| **PCB** | Can the board be checked, edited and exported? | 12 tools — import, status, DRC, ratsnest, move, rotate, route, render, export, undo/redo |
+| **Hand off** | How does the design leave the engine? | 5 tools — SVG, canonical JSON, EDIF, ADI, import |
+
+<details>
+<summary>Complete tool reference (42 tools)</summary>
+
+### Schematic authoring and history
 
 | Tool | What it does |
 |---|---|
@@ -69,39 +89,75 @@ The package declares `dsh.bundle.patch`, so `dsh plugin add` treats it as a bund
 | `protean_wire` | Draw orthogonal wires between two points |
 | `protean_junction` | Add a junction so crossing or overlapping wires join |
 | `protean_label` | Name a net |
+| `protean_undo` | Step the schematic back one edit |
+| `protean_redo` | Step the schematic forward one undone edit |
+
+### Analysis and review
+
+| Tool | What it does |
+|---|---|
 | `protean_netlist` | Derive the nets and list the pins on each |
 | `protean_check` | Run the electrical rules check |
 | `protean_bom` | Group the parts into a bill of materials, as a table or CSV |
-| `protean_review` | Review the design like an engineer: decoupling, LED current, floating inputs |
+| `protean_review` | Review the design like an engineer: decoupling, LED current, floating inputs, unused IC pins, unlabelled nets, parts without a value |
 | `protean_digest` | Summarise the schematic as machine-readable JSON |
+| `protean_diff` | Compare two revisions, separating document changes from connectivity changes |
+
+### Simulation and verification
+
+| Tool | What it does |
+|---|---|
 | `protean_simulate` | Evaluate the logic network and report every net's level and contention |
 | `protean_simulate_clocked` | Step the circuit through clock cycles and record a waveform |
 | `protean_testbench` | Run expected net levels against the schematic and report pass or fail |
+
+### Layout and routing
+
+| Tool | What it does |
+|---|---|
 | `protean_autoplace` | Lay the parts out on a grid without overlapping bodies |
 | `protean_route` | Route one connection around symbol bodies |
 | `protean_route_all` | Route a batch of connections around symbol bodies in one call |
-| `protean_pcb_check` | Run the design rule check on the session board or a given document |
-| `protean_pcb_render` | Render a PCB document as a standalone SVG document |
+
+### PCB
+
+| Tool | What it does |
+|---|---|
 | `protean_pcb_from_design` | Build a PCB from the schematic's nets, using the package library |
 | `protean_pcb_status` | Report the board, its rule summary, its flywires and PCB undo state |
+| `protean_pcb_check` | Run the design rule check on the session board or a given document |
 | `protean_pcb_ratsnest` | List one flywire per unconnected pad pair of every multi-pad net |
 | `protean_pcb_move_footprint` | Move one footprint to an absolute board position |
 | `protean_pcb_rotate_footprint` | Rotate one footprint by 90, 180 or 270 degrees about its origin |
 | `protean_pcb_route` | Route one pad-to-pad connection, clear of other nets, optionally through vias |
 | `protean_pcb_route_all` | Route every pad of the selected nets along a minimum spanning tree |
+| `protean_pcb_render` | Render a PCB document as a standalone SVG document |
+| `protean_pcb_export` | Return the board as canonical JSON text |
 | `protean_pcb_undo` | Step the PCB back one edit, leaving schematic history alone |
 | `protean_pcb_redo` | Step the PCB forward one undone edit |
-| `protean_pcb_export` | Return the board as canonical JSON text |
-| `protean_diff` | Compare two revisions, separating document changes from connectivity changes |
+
+### Documents and interchange
+
+| Tool | What it does |
+|---|---|
 | `protean_render` | Render the sheet as a standalone SVG document |
 | `protean_export` | Return the whole design as canonical JSON text |
 | `protean_export_edif` | Write the sheet as OrCAD-compatible graphical EDIF 2.0.0 for Proteus to import |
 | `protean_export_adi` | Write the Proteus ASCII Data Import script that attaches simulator models to the imported parts |
 | `protean_import` | Replace the open design with an exported document |
-| `protean_undo` | Step the schematic back one edit |
-| `protean_redo` | Step the schematic forward one undone edit |
 
-Forty-two tools, all through the same engine. Designs live in memory, keyed by session. Protean does not write files: `protean_export`, `protean_pcb_export`, `protean_render` and `protean_export_edif` hand back text, and the agent saves it with its own filesystem tool, so every write stays under the Harness sandbox policy instead of beside it.
+</details>
+
+Designs live in memory, keyed by session. Protean does not write files: `protean_export`, `protean_pcb_export`, `protean_render` and `protean_export_edif` hand back text, and the agent saves it with its own filesystem tool, so every write stays under the Harness sandbox policy instead of beside it.
+
+## Design invariants and trust boundaries
+
+- **No implicit file I/O.** Engine and tool functions return data; nothing opens, writes or deletes a path. The only way a document reaches disk is the caller saving returned text.
+- **One copy of the Harness, by contract.** Peer dependencies keep a second `@deepseek-ai/dsh-tools` out of the tree; splitting the tool registry is the failure this design refuses to ship.
+- **Unknown nets get no exemption.** A pad or track with no known net is treated as blocking copper by DRC and routing, never as "probably the same net".
+- **A missing net fails a testbench.** If the design has no such net, the case reports `(missing)` and fails; it is not silently read as `Z`.
+- **Unsupported parts are named, not guessed.** A part the simulator has no model for — `NE555` is the checked-in case — reports `unsupported-part` instead of floating silently.
+- **Search is bounded.** Routing stays inside the board frame, and the router stops at its `maxNodes` lattice limit (250,000 by default) rather than returning a path that crosses copper.
 
 ## The design document
 
@@ -119,6 +175,8 @@ Forty-two tools, all through the same engine. Designs live in memory, keyed by s
 ```
 
 Coordinates are integer ticks of 0.01 inch. Integers keep connectivity exact: a junction and a wire end at the same place share a key, with no floating-point tolerance to tune. Serialization is canonical — parts, wires, junctions and labels are sorted and normalized — so the same schematic always produces the same bytes and a diff means something.
+
+The format and the decisions behind it are in [docs/design.md](docs/design.md).
 
 ### Verify a design
 
@@ -138,6 +196,7 @@ npm run build
 npm run verify:design
 npm run verify:edif
 npm run verify:pack
+npm run showcase       # regenerate docs/images/showcase/*.svg from the counter and decoder
 ```
 
 ```text
@@ -148,21 +207,18 @@ ok only second input high
 ok both inputs high
 ```
 
-`npm run verify:design` runs the testbench of every example and prints its cases; it exits non-zero when a circuit stops matching its expectations, which is what lets a schematic be reviewed in CI like any other artefact. `npm run verify:edif` checks that each checked-in `design.edf` and `design.adi` still matches the engine's output byte for byte and has the shape Proteus expects. `npm run verify:pack` asks `npm pack --dry-run` what would ship and fails when a file a consumer needs is missing or repository state leaked in.
-
-The format and the decisions behind it are in [docs/design.md](https://github.com/DRAG0NM/Protean/blob/main/docs/design.md).
+`npm run verify:design` runs the testbench of every example and prints its cases; it exits non-zero when a circuit stops matching its expectations, which is what lets a schematic be reviewed in CI like any other artefact. `npm run verify:edif` checks that each checked-in `design.edf` and `design.adi` still matches the engine's output byte for byte and has the shape Proteus expects. `npm run verify:pack` asks `npm pack --dry-run` what would ship and fails when a file a consumer needs is missing or repository state leaked in. `npm run showcase` renders the counter schematic, the routed counter PCB and the decoder schematic; it aborts on a single DRC error or unrouted connection, and running it twice must leave the tree unchanged.
 
 ## Open the sheet in Proteus
 
-The same design data can leave the engine as an EDIF 2.0.0 document in the
-OrCAD Capture 9.2 dialect, which is the one Labcenter documents for
-`File > Import ECAD Files` in Proteus. The exported file carries the symbol
-drawing, the placement, the wires and the netlist; Proteus rebuilds the
-schematic and then compares its own netlist against the one in the file.
+The same design data can leave the engine as an EDIF 2.0.0 document in the OrCAD Capture 9.2 dialect, which is the one Labcenter documents for `File > Import ECAD Files` in Proteus. The exported file carries the symbol drawing, the placement, the wires and the netlist; Proteus rebuilds the schematic and then compares its own netlist against the one in the file.
 
-| | |
-|---|---|
-| ![The imported majority sheet in Proteus](docs/images/proteus-majority.png) | The `examples/majority` design imported into Proteus 9 Professional and simulated: three two-input NANDs and one three-input NAND wired as `Y = AB + AC + BC`, with three logic states and a probe. |
+Importing is the first half. Proteus creates plain library devices from the EDIF symbols — the drawing and the connectivity are correct, but the built-in simulator model is not part of an imported symbol. The engine therefore also writes an ASCII Data Import script beside the sheet (`protean_export_adi`, `design.adi`), which attaches the matching Proteus primitive model by device name:
+
+1. `File > Import ECAD Files` → choose `design.edf`, click **Continue**.
+2. Close the ECAD Importer tab so the project is handed over.
+3. `Tools > ASCII Data Import Tool` → choose `design.adi`.
+4. Start the simulation (**F12**); click a `LOGICSTATE` to toggle it.
 
 ```sh
 node scripts/export-edif.js examples/majority/design.json examples/majority/design.edf
@@ -170,30 +226,11 @@ node scripts/export-edif.js examples/majority/design.json examples/majority/desi
 # then save the returned text as design.edf and design.adi
 ```
 
-Importing is the first half. Proteus creates plain library devices from the
-EDIF symbols — the drawing and the connectivity are correct, but the built-in
-simulator model is not part of an imported symbol. The engine therefore also
-writes an ASCII Data Import script beside the sheet (`protean_export_adi`,
-`design.adi`), which attaches the matching Proteus primitive model by device
-name:
+The script covers the parts whose names Proteus itself defines — `LOGICSTATE`, `LOGICPROBE`, `NOT`, `AND_2`, `OR_2`, `NAND_2`, `NOR_2`, `XOR_2`, `AND_3`, `OR_3`, `NAND_3`, `NOR_3` — so a design built from those parts simulates without any manual model assignment. Vendor ICs such as `74HC00` are a different problem: Proteus has no primitive for them, they need a real device model, and the bridge does not pretend otherwise yet.
 
-1. `File > Import ECAD Files` → choose `design.edf`, click **Continue**.
-2. Close the ECAD Importer tab so the project is handed over.
-3. `Tools > ASCII Data Import Tool` → choose `design.adi`.
-4. Start the simulation (**F12**); click a `LOGICSTATE` to toggle it.
+Two layout rules matter for the import, and the examples follow them: a pin carries one wire (Proteus drops a pin that has two wires ending on it when the document is imported), and wires must not be drawn through a symbol body.
 
-The script covers the parts whose names Proteus itself defines —
-`LOGICSTATE`, `LOGICPROBE`, `NOT`, `AND_2`, `OR_2`, `NAND_2`, `NOR_2`,
-`XOR_2`, `AND_3`, `OR_3`, `NAND_3`, `NOR_3` — so a design built from those
-parts simulates without any manual model assignment. Vendor packages such as
-`74HC00` are a different problem: Proteus has no primitive for them, they need
-a real device model, and the bridge does not pretend otherwise yet.
-
-Two layout rules matter for the import, and the examples follow them: a pin
-carries one wire (Proteus drops a pin that has two wires ending on it when the
-document is imported), and wires must not be drawn through a symbol body.
-
-All six examples each ship a `design.edf` and a `design.adi` beside the JSON, and `npm run verify:edif` checks that the checked-in files still match the engine byte for byte.
+All six examples ship a `design.edf` and a `design.adi` beside the JSON, and `npm run verify:edif` checks that the checked-in files still match the engine byte for byte.
 
 ## Model Context Protocol
 
@@ -226,10 +263,13 @@ npm run verify:design  # every example's testbench
 npm run verify:edif    # every example's EDIF and ADI against the engine
 npm run verify:pack    # the files npm would publish
 npm run examples   # regenerate the example JSON, SVG, EDF and ADI files
+npm run showcase   # regenerate the README's engine-rendered showcase SVGs
 npm run check      # typecheck, tests, build, smoke and all six examples
 ```
 
 The unit tests import the TypeScript sources directly: Node strips the types, so there is no build step between an edit and a result. They run with `--test-isolation=none`, which keeps the runner in one process — that is required in sandboxes that refuse to spawn subprocesses, and it is faster everywhere.
+
+Packaging, the plugin index entry and the release checklist are in [docs/publishing.md](docs/publishing.md).
 
 ## Roadmap
 
