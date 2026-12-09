@@ -14,11 +14,13 @@
   <img alt="许可证 MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
 </p>
 
+# Protean
+
 Agent 读得懂芯片手册，却点不开原理图编辑器。传统 EDA 把电路封在图形窗口与二进制工程里，模型既看不了拓扑结构，也做不了版本 diff，更没法证明导出的网表和图面一致；拿截图让视觉模型猜线，恰恰会丢掉唯一不能出错的精确连通关系。
 
 **Protean 把整张电路变成可校验、可 diff 的规范化 JSON**——整数坐标、符号库、导线、汇接点与标签全部落成纯数据。同一份文档直接推导出网表、ERC、工程复核、BOM、四值与时序仿真、双层通孔 PCB，以及可在 Proteus 9 实机导入仿真的 EDIF 2.0.0 与 ADI 脚本；**42 个确定性工具**已通过 **416 项单元测试**、**52 项端到端冒烟检查**与 **6 套可复现电路示例**完整验证。
 
-## 核心特性
+## 核心功能
 
 - **单一数据源，全链路推导。** 网表、ERC、BOM、SVG、版本对比与 EDIF 导出全部由同一份规范化 JSON 算出来，不存在第二套事实来源。
 - **整数栅格与字节级确定性。** 全图采用 0.01 英寸整数 tick 坐标，点重合直接落成精确字符串键；相同设计每次序列化字节完全一致。
@@ -42,7 +44,7 @@ Agent 读得懂芯片手册，却点不开原理图编辑器。传统 EDA 把电
 
 三张电路图均由 `npm run showcase` 调用引擎直接渲染，Proteus 面板为实机导入仿真截图。视觉规范见 [docs/design-language.md](docs/design-language.md)。
 
-## 安装
+## 快速安装
 
 克隆仓库、构建产物并注册到 DeepSeek Harness：
 
@@ -230,7 +232,7 @@ node scripts/export-edif.js examples/majority/design.json examples/majority/desi
 
 导入需遵守两条布局规范（仓库示例已全部满足）：每个引脚仅连接一根导线（扇出改由导线中段加 T 形汇接点引出），且导线不穿过符号本体。全部 6 个示例均附带通过 `npm run verify:edif` 逐字节校验的 `design.edf` 与 `design.adi`。
 
-## Model Context Protocol
+## 配置与 Model Context Protocol
 
 支持 MCP 的客户端可通过 stdio 启动同一个 42 工具引擎：
 
@@ -271,6 +273,14 @@ npm run check         # 串联 typecheck、单测、构建、冒烟与全部六�
 ## 路线图
 
 后续演进聚焦厂商 `.LIB` 器件导入、显式 no-connect 语义、生产层导出及反向 EDIF 导入，完整规划与当前模型边界见 [docs/roadmap.md](docs/roadmap.md)。
+
+## DRAG0NM 的更多项目
+
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— 面向 DeepSeek Harness 的 Pare 磁盘调研插件：只读调查工具、审批受控的可逆清理与哈希校验内核。
+- [Pare](https://github.com/DRAG0NM/Pare) —— 面向 Windows 的 AI 磁盘调研工具，定位机器专属的冗余占用，每一步都可审查、可回退。
+- [SiteMind](https://github.com/DRAG0NM/SiteMind) —— 设施资产认知智能体，将设备手册、规程、电价政策与工单读成可追溯的运维决策。
+- [heartwork](https://github.com/DRAG0NM/heartwork) —— 本地优先的健康画布，对照个人基线与证据门控给出 AI 教练建议。
+- [AutoTune-Bot](https://github.com/DRAG0NM/AutoTune-Bot) —— 面向二阶倒立摆仿真的 AGNES/AGH PID 整定助手，产出可复现的 CSV、SVG 与 HTML 证据。
 
 ## 许可证
 

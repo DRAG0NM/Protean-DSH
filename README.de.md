@@ -14,11 +14,13 @@
   <img alt="Lizenz MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
 </p>
 
+# Protean
+
 Ein Agent kann ein Datenblatt lesen, aber keinen GUI-Schaltplaneditor bedienen. Herkömmliche EDA-Werkzeuge sperren Schaltungen hinter Pixeln und binären Projektdateien; ein Agent kann weder die Konnektivität prüfen, eine Revision diffen noch beweisen, dass eine Netzliste zur Zeichnung passt.
 
 **Protean verwandelt die gesamte Schaltung in kanonisches, diffbares JSON** — ganzzahlige Ticks, eine Symbolbibliothek, Leitungen, Verbindungspunkte und Etiketten. Aus dieser einen Quelle der Wahrheit leiten **42 deterministische Werkzeuge** die Netzliste, ERC, technische Prüfung, Stückliste, vierwertige und getaktete Simulation, eine zweilagige Platine mit Durchkontaktierungs-Routing sowie OrCAD EDIF 2.0.0 und ADI-Skripte ab, die in Proteus 9 verifiziert wurden — gestützt auf **416 Unit-Tests**, **52 End-to-End-Smoke-Prüfungen** und **6 ausführbare Schaltungsbeispiele**.
 
-## Highlights
+## Funktionen
 
 - **Eine Quelle der Wahrheit.** Netzliste, ERC, Stückliste, SVG, Revisionsdiff und EDIF-Export sind reine Funktionen desselben kanonischen JSON-Dokuments.
 - **Exakte ganzzahlige Geometrie.** Koordinaten liegen auf einem ganzzahligen 0,01-Zoll-Tickraster, sodass Punktidentität ein deterministischer String-Schlüssel ist und identische Entwürfe byteweise identisch serialisiert werden.
@@ -42,7 +44,7 @@ Ein Agent kann ein Datenblatt lesen, aber keinen GUI-Schaltplaneditor bedienen. 
 
 Jedes Showcase-SVG ist echte Engine-Ausgabe, neu erzeugt durch `npm run showcase`; das Proteus-Panel ist ein Mitschnitt eines echten Laufs in Proteus 9 Professional. Die visuellen Konventionen stehen in [docs/design-language.md](docs/design-language.md).
 
-## Installation
+## Schnellstart
 
 Das Repository klonen, das Bundle bauen und bei DeepSeek Harness registrieren:
 
@@ -230,7 +232,7 @@ Primitive Gatter und interaktive Anregungen (`LOGICSTATE`, `LOGICPROBE`, `NOT`, 
 
 Zwei Layoutregeln erhalten beim Import eine saubere Netzlistenrekonstruktion: Jeder Pin trägt genau eine Leitung (Fan-out läuft über T-Verbindungspunkte im Leiterbahninneren), und Leitungen bleiben außerhalb der Symbolkörper. Alle sechs Beispiele liefern passende `design.edf`- und `design.adi`-Dateien, die `npm run verify:edif` byteweise verifiziert.
 
-## Model Context Protocol
+## Konfiguration und Model Context Protocol
 
 MCP-Clients können dieselbe Engine mit 42 Werkzeugen über stdio ausführen:
 
@@ -271,6 +273,14 @@ Unit-Tests importieren TypeScript-Quellen direkt über Node Type Stripping mit `
 ## Roadmap
 
 Die aktive Weiterentwicklung konzentriert sich auf den Import von Hersteller-`.LIB`-Bauteilen, eine ausdrückliche No-Connect-Pin-Semantik, Fertigungslayer-Exporte und den umgekehrten EDIF-Import — geplante Meilensteine und technische Grenzen stehen in [docs/roadmap.md](docs/roadmap.md).
+
+## Weitere Projekte von DRAG0NM
+
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— DeepSeek-Harness-Plugin für Pare: schreibgeschützte Datenträgeruntersuchung, genehmigungsgesteuerte umkehrbare Bereinigung und ein hash-verifizierter Kern.
+- [Pare](https://github.com/DRAG0NM/Pare) —— KI-Datenträgeruntersucher für Windows; findet maschinenspezifische Speicherverschwendung mit überprüfbaren, umkehrbaren Bereinigungen.
+- [SiteMind](https://github.com/DRAG0NM/SiteMind) —— Kognitiver Agent für Anlagen und Assets, der Handbücher, Verfahren, Tarife und Arbeitsaufträge in nachvollziehbare Betriebsentscheidungen verwandelt.
+- [heartwork](https://github.com/DRAG0NM/heartwork) —— Local-first-Gesundheitscanvas, gemessen an persönlichen Referenzwerten, mit einem evidenzgesteuerten KI-Coach.
+- [AutoTune-Bot](https://github.com/DRAG0NM/AutoTune-Bot) —— AGNES/AGH-PID-Tuning-Assistent für die Simulation eines invertierten Pendels zweiter Ordnung mit reproduzierbaren CSV-, SVG- und HTML-Nachweisen.
 
 ## Lizenz
 

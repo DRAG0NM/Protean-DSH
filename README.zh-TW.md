@@ -14,11 +14,13 @@
   <img alt="授權 MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
 </p>
 
+# Protean
+
 Agent 讀得懂晶片手冊，卻操作不了圖形化的原理圖編輯器。傳統 EDA 把電路鎖在像素與二進位專案檔裡，Agent 既無法檢查連通性、無法對修訂做 diff，也無法證明網表與圖面一致。
 
 **Protean 把整張電路變成可正規化、可 diff 的 JSON**——整數刻度、符號庫、導線、匯接點與標籤全部落成純資料。從這一份單一資料來源，**42 個確定性工具**推導出網表、ERC、工程複核、BOM、四值與時脈模擬、帶通孔佈線的雙層 PCB，以及經 Proteus 9 實機驗證的 OrCAD EDIF 2.0.0 與 ADI 腳本；背後有 **416 項單元測試**、**52 項端到端冒煙檢查**與 **6 套可執行電路示例**。
 
-## 亮點
+## 核心功能
 
 - **單一資料來源。** 網表、ERC、BOM、SVG、修訂 diff 與 EDIF 匯出，全部是同一份正規化 JSON 文件的純函式。
 - **精確的整數幾何。** 座標落在 0.01 英寸的整數 tick 格線上，點的重合因此成為確定性的字串鍵，相同設計每次序列化都逐位元組一致。
@@ -42,7 +44,7 @@ Agent 讀得懂晶片手冊，卻操作不了圖形化的原理圖編輯器。�
 
 展示 SVG 全部是 `npm run showcase` 重新產生的引擎輸出；Proteus 面板是 Proteus 9 Professional 實機執行的截圖。視覺規範見 [docs/design-language.md](docs/design-language.md)。
 
-## 安裝
+## 快速安裝
 
 複製倉庫、建置產物並註冊到 DeepSeek Harness：
 
@@ -230,7 +232,7 @@ node scripts/export-edif.js examples/majority/design.json examples/majority/desi
 
 兩條佈局規則確保匯入時網表能乾淨重建：每個接腳只承載一條導線（扇出改用導線中段的 T 形匯接點），導線也不穿越符號本體。全部六套示例都附有逐位元組經 `npm run verify:edif` 驗證的 `design.edf` 與 `design.adi`。
 
-## Model Context Protocol
+## 設定與 Model Context Protocol
 
 支援 MCP 的客戶端可透過 stdio 執行同一套 42 工具引擎：
 
@@ -271,6 +273,14 @@ npm run check         # 串連 typecheck、測試、建置、冒煙與全部六�
 ## 路線圖
 
 後續演進聚焦廠商 `.LIB` 器件匯入、顯式 no-connect 接腳語意、生產層匯出與反向 EDIF 匯入，完整規劃與技術邊界見 [docs/roadmap.md](docs/roadmap.md)。
+
+## DRAG0NM 的更多專案
+
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— 面向 DeepSeek Harness 的 Pare 外掛：唯讀磁碟調查工具、經核准的可逆清理，以及雜湊校驗核心。
+- [Pare](https://github.com/DRAG0NM/Pare) —— 面向 Windows 的 AI 磁碟調查工具，找出機器專屬的儲存浪費，每一步都可審查、可回退。
+- [SiteMind](https://github.com/DRAG0NM/SiteMind) —— 設施與資產認知代理，將設備手冊、規程、電價與工單轉成可追溯的維運決策。
+- [heartwork](https://github.com/DRAG0NM/heartwork) —— 本地優先的健康畫布，對照個人基線，並由證據門控的 AI 教練給出建議。
+- [AutoTune-Bot](https://github.com/DRAG0NM/AutoTune-Bot) —— 面向二階倒立擺模擬的 AGNES/AGH PID 整定助手，產出可重現的 CSV、SVG 與 HTML 證據。
 
 ## 授權
 

@@ -20,7 +20,11 @@
     "schematic",
     "netlist",
     "electronics",
-    "erc"
+    "erc",
+    "mcp-server",
+    "ai-agent",
+    "pcb",
+    "proteus"
   ],
   "type": "module",
   "main": "./dist/plugin.js",
@@ -47,6 +51,7 @@
     "cordis.patch.yml",
     "docs/images/*.svg",
     "docs/images/*.png",
+    "!docs/images/social-preview.png",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "README*.md"

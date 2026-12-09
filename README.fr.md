@@ -14,11 +14,13 @@
   <img alt="licence MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
 </p>
 
+# Protean
+
 Un agent sait lire une fiche technique, mais il ne peut pas piloter un éditeur de schéma graphique. Les outils EDA classiques enferment les circuits derrière des pixels et des fichiers de projet binaires : l'agent ne peut ni inspecter la connectivité, ni comparer une révision, ni prouver que la netlist correspond au dessin.
 
 **Protean transforme le circuit entier en JSON canonique et comparable** — ticks entiers, bibliothèque de symboles, fils, jonctions et étiquettes. À partir de cette source unique de vérité, **42 outils déterministes** dérivent la netlist, l'ERC, la revue d'ingénierie, la nomenclature, la simulation à quatre valeurs et horlogée, un PCB deux couches routé en traversant, ainsi qu'EDIF 2.0.0 OrCAD et les scripts ADI vérifiés dans Proteus 9 — avec **416 tests unitaires**, **52 vérifications de bout en bout** et **6 exemples de circuits exécutables**.
 
-## Points forts
+## Fonctionnalités
 
 - **Une source unique de vérité.** Netlist, ERC, nomenclature, SVG, diff de révisions et export EDIF sont des fonctions pures du même document JSON canonique.
 - **Géométrie entière exacte.** Les coordonnées vivent sur une grille de ticks entiers de 0,01 pouce : l'identité d'un point est une clé de chaîne déterministe et des conceptions identiques se sérialisent octet pour octet.
@@ -42,7 +44,7 @@ Un agent sait lire une fiche technique, mais il ne peut pas piloter un éditeur 
 
 Chaque SVG de vitrine est une sortie réelle du moteur, régénérée par `npm run showcase` ; le panneau Proteus est une capture d'une exécution réelle de Proteus 9 Professional. Les conventions visuelles sont documentées dans [docs/design-language.md](docs/design-language.md).
 
-## Installation
+## Démarrage rapide
 
 Clonez le dépôt, compilez le bundle et enregistrez-le auprès de DeepSeek Harness :
 
@@ -230,7 +232,7 @@ Les portes primitives et les stimuli interactifs (`LOGICSTATE`, `LOGICPROBE`, `N
 
 Deux règles de disposition préservent une reconstruction propre de la netlist à l'import : chaque broche ne porte qu'un seul fil (le fan-out passe par des jonctions en T sur l'intérieur des fils), et les fils restent à l'extérieur des corps de symboles. Les six exemples livrent des fichiers `design.edf` et `design.adi` correspondants, vérifiés octet pour octet par `npm run verify:edif`.
 
-## Model Context Protocol
+## Configuration et Model Context Protocol
 
 Les clients MCP peuvent exécuter le même moteur de 42 outils via stdio :
 
@@ -271,6 +273,14 @@ Les tests unitaires importent directement les sources TypeScript via le retrait 
 ## Feuille de route
 
 L'évolution active se concentre sur l'import de composants `.LIB` de fabricant, une sémantique explicite de broche non connectée, les exports de couches de fabrication et l'import EDIF inverse — voir [docs/roadmap.md](docs/roadmap.md) pour les jalons prévus et les limites techniques.
+
+## Autres projets de DRAG0NM
+
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— Plugin DeepSeek Harness pour Pare : enquête disque en lecture seule, nettoyage réversible soumis à approbation et noyau vérifié par empreinte.
+- [Pare](https://github.com/DRAG0NM/Pare) —— Enquêteur disque IA pour Windows ; il repère le gaspillage de stockage propre à la machine avec des nettoyages révisables et réversibles.
+- [SiteMind](https://github.com/DRAG0NM/SiteMind) —— Agent cognitif de facilities et d'actifs qui transforme manuels, procédures, tarifs et bons de travail en décisions opérationnelles traçables.
+- [heartwork](https://github.com/DRAG0NM/heartwork) —— Canevas de santé local-first, mesuré à des références personnelles, avec un coach IA conditionné par les preuves.
+- [AutoTune-Bot](https://github.com/DRAG0NM/AutoTune-Bot) —— Assistant de réglage PID AGNES/AGH pour la simulation d'un pendule inversé du second ordre, avec des preuves CSV, SVG et HTML reproductibles.
 
 ## Licence
 

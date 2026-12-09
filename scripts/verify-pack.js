@@ -45,6 +45,7 @@ const FORBIDDEN = [
   { label: 'a build script', matches: (file) => file.startsWith('scripts/') },
   { label: 'an example', matches: (file) => file.startsWith('examples/') },
   { label: 'a showcase image', matches: (file) => /^docs\/images\/showcase\//.test(file) },
+  { label: 'a social preview image', matches: (file) => /^docs\/images\/social-preview\.png$/.test(file) },
   { label: 'scratch state', matches: (file) => file.startsWith('.tmp/') },
   { label: 'npm cache state', matches: (file) => file.startsWith('.npm-cache/') },
   { label: 'a packed artefact', matches: (file) => file.endsWith('.tgz') },

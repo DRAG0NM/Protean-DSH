@@ -14,11 +14,13 @@
   <img alt="ライセンス MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
 </p>
 
+# Protean
+
 エージェントはデータシートを読めても、GUI の回路図エディタを操作することはできません。従来の EDA は回路をピクセルとバイナリのプロジェクトファイルの内側に閉じ込めるため、エージェントは接続性を検査することも、リビジョンを diff することも、ネットリストが図面と一致することを証明することもできません。
 
 **Protean は回路全体を正規化され diff 可能な JSON に変えます**——整数 tick、シンボルライブラリ、配線、ジャンクション、ラベル。この単一の真実の源から、**42 個の決定的なツール**がネットリスト、ERC、エンジニアリングレビュー、BOM、4 値およびクロック同期シミュレーション、スルーホール配線を備えた 2 層 PCB、そして Proteus 9 で検証済みの OrCAD EDIF 2.0.0 と ADI スクリプトを導出します。裏付けは **416 件の単体テスト**、**52 件のエンドツーエンドのスモークチェック**、**6 件の実行可能な回路サンプル**です。
 
-## ハイライト
+## 主な機能
 
 - **唯一の真実の源。** ネットリスト、ERC、BOM、SVG、リビジョン diff、EDIF 書き出しは、すべて同じ正規化 JSON 文書の純粋関数です。
 - **厳密な整数ジオメトリ。** 座標は 0.01 インチの整数 tick 格子に載るため、点の同一性は決定的な文字列キーになり、同じ設計は毎回バイト単位で一致して直列化されます。
@@ -42,7 +44,7 @@
 
 ショーケースの SVG はすべて `npm run showcase` で再生成されるエンジン出力そのもので、Proteus のパネルは Proteus 9 Professional の実機実行のキャプチャです。視覚規約は [docs/design-language.md](docs/design-language.md) にあります。
 
-## インストール
+## クイックスタート
 
 リポジトリを複製し、バンドルをビルドして DeepSeek Harness に登録します：
 
@@ -230,7 +232,7 @@ node scripts/export-edif.js examples/majority/design.json examples/majority/desi
 
 読み込み時のネットリスト再構築を保つレイアウト規則は 2 つあります：各ピンは 1 本の配線だけを持ち（ファンアウトは配線の途中に T 字ジャンクションで取る）、配線はシンボルの本体の外側に留めます。6 件のサンプルはすべて、`npm run verify:edif` でバイト単位に検証済みの `design.edf` と `design.adi` を同梱しています。
 
-## Model Context Protocol
+## 設定と Model Context Protocol
 
 MCP を話すクライアントは、stdio 経由で同じ 42 ツールのエンジンを実行できます：
 
@@ -271,6 +273,14 @@ npm run check         # typecheck、テスト、ビルド、スモーク、6 サ
 ## ロードマップ
 
 今後の進化はベンダーの `.LIB` デバイス読み込み、明示的な no-connect ピン意味論、製造レイヤーの書き出し、逆方向の EDIF 読み込みに焦点を当てています。計画中のマイルストーンと技術的な境界は [docs/roadmap.md](docs/roadmap.md) を参照してください。
+
+## DRAG0NM の他のプロジェクト
+
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— Pare 用の DeepSeek Harness プラグイン：読み取り専用のディスク調査、承認を経た可逆的なクリーンアップ、ハッシュで検証するコア。
+- [Pare](https://github.com/DRAG0NM/Pare) —— Windows 向けの AI ディスク調査ツール。マシン固有のストレージ浪費を、レビュー可能で可逆なクリーンアップで見つける。
+- [SiteMind](https://github.com/DRAG0NM/SiteMind) —— マニュアル、手順書、料金表、作業指示書を追跡可能な運用判断に変える、施設・資産の認知エージェント。
+- [heartwork](https://github.com/DRAG0NM/heartwork) —— 個人のベースラインと照らし合わせるローカルファーストの健康キャンバス。証拠で制御された AI コーチが助言する。
+- [AutoTune-Bot](https://github.com/DRAG0NM/AutoTune-Bot) —— 二次系倒立振子シミュレーション向けの AGNES/AGH PID チューニング支援。再現可能な CSV、SVG、HTML の証拠を出力する。
 
 ## ライセンス
 
