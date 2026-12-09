@@ -276,11 +276,13 @@ Active evolution focuses on vendor `.LIB` device import, explicit no-connect pin
 
 ## More by DRAG0NM
 
-- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) — DeepSeek Harness plugin for Pare: read-only disk investigation, approval-gated reversible cleanup, and a hash-verified core.
-- [Pare](https://github.com/DRAG0NM/Pare) — AI disk investigator for Windows; finds machine-specific storage waste with reviewable, reversible cleanups.
-- [SiteMind](https://github.com/DRAG0NM/SiteMind) — Facility and asset cognitive agent turning manuals, procedures, tariffs, and work orders into traceable operational decisions.
-- [heartwork](https://github.com/DRAG0NM/heartwork) — Local-first health canvas measured against personal baselines, with an evidence-gated AI coach.
-- [AutoTune-Bot](https://github.com/DRAG0NM/AutoTune-Bot) — AGNES/AGH PID tuning assistant for second-order inverted-pendulum simulation with reproducible CSV, SVG, and HTML evidence.
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) — DeepSeek Harness plugin wrapping Pare's read-only AI disk investigation and approval-gated reversible cleanup.
+- [Bridge-DSH](https://github.com/DRAG0NM/Bridge-DSH) — Visible delegation control panel and TLS-pinned MCP bridge for DeepSeek Harness (Web & Desktop).
+- [Matlab-DSH](https://github.com/DRAG0NM/Matlab-DSH) — Run MATLAB / GNU Octave locally or control a signed-in MATLAB Online session from DeepSeek Harness.
+- [astro-theme-interleaf](https://github.com/DRAG0NM/astro-theme-interleaf) — Multilingual Astro blog theme for quiet reading, refined typography, and restrained Japanese aesthetics.
+- [Pare](https://github.com/DRAG0NM/Pare) — Standalone Windows desktop and CLI AI disk investigator with reviewable plans and reversible quarantine.
+- [heartwork](https://github.com/DRAG0NM/heartwork) — Local-first health canvas measured against your own baseline, with an evidence-gated AI coach.
+- [SiteMind](https://github.com/DRAG0NM/SiteMind) — Facility-asset cognitive multi-agent turning manuals, SOPs, tariffs, and work orders into provenance-tracked decisions.
 
 ## License
 

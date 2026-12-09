@@ -276,11 +276,13 @@ npm run check         # typecheck、テスト、ビルド、スモーク、6 サ
 
 ## DRAG0NM の他のプロジェクト
 
-- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— Pare 用の DeepSeek Harness プラグイン：読み取り専用のディスク調査、承認を経た可逆的なクリーンアップ、ハッシュで検証するコア。
-- [Pare](https://github.com/DRAG0NM/Pare) —— Windows 向けの AI ディスク調査ツール。マシン固有のストレージ浪費を、レビュー可能で可逆なクリーンアップで見つける。
-- [SiteMind](https://github.com/DRAG0NM/SiteMind) —— マニュアル、手順書、料金表、作業指示書を追跡可能な運用判断に変える、施設・資産の認知エージェント。
-- [heartwork](https://github.com/DRAG0NM/heartwork) —— 個人のベースラインと照らし合わせるローカルファーストの健康キャンバス。証拠で制御された AI コーチが助言する。
-- [AutoTune-Bot](https://github.com/DRAG0NM/AutoTune-Bot) —— 二次系倒立振子シミュレーション向けの AGNES/AGH PID チューニング支援。再現可能な CSV、SVG、HTML の証拠を出力する。
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— Pare の読み取り専用 AI ディスク調査と、承認を挟む元に戻せる隔離クリーンアップを DSH に組み込む DeepSeek Harness プラグイン。
+- [Bridge-DSH](https://github.com/DRAG0NM/Bridge-DSH) —— DeepSeek Harness（Web 版・デスクトップ版）向けの可視化された委譲コントロールパネルと、TLS 証明書ピン留めによる MCP ブリッジ。
+- [Matlab-DSH](https://github.com/DRAG0NM/Matlab-DSH) —— DeepSeek Harness から MATLAB / GNU Octave をローカルで実行するか、サインイン済みの MATLAB Online セッションを操作。
+- [astro-theme-interleaf](https://github.com/DRAG0NM/astro-theme-interleaf) —— 静かな読書体験、洗練されたタイポグラフィ、控えめな和の美学を重視した Astro 製の多言語ブログテーマ。
+- [Pare](https://github.com/DRAG0NM/Pare) —— Windows 向けの独立デスクトップ版と CLI を備えた AI ディスク調査ツール。レビュー可能なクリーンアップ計画と元に戻せる隔離を提供。
+- [heartwork](https://github.com/DRAG0NM/heartwork) —— 個人のベースラインと比較するローカルファーストの健康キャンバス。エビデンスに基づくゲート付き AI コーチを内蔵。
+- [SiteMind](https://github.com/DRAG0NM/SiteMind) —— 施設・資産向けの認知型マルチエージェント。マニュアル、SOP、料金表、作業指示書を来歴付きの意思決定に変換。
 
 ## ライセンス
 

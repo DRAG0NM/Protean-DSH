@@ -276,11 +276,13 @@ L'évolution active se concentre sur l'import de composants `.LIB` de fabricant,
 
 ## Autres projets de DRAG0NM
 
-- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— Plugin DeepSeek Harness pour Pare : enquête disque en lecture seule, nettoyage réversible soumis à approbation et noyau vérifié par empreinte.
-- [Pare](https://github.com/DRAG0NM/Pare) —— Enquêteur disque IA pour Windows ; il repère le gaspillage de stockage propre à la machine avec des nettoyages révisables et réversibles.
-- [SiteMind](https://github.com/DRAG0NM/SiteMind) —— Agent cognitif de facilities et d'actifs qui transforme manuels, procédures, tarifs et bons de travail en décisions opérationnelles traçables.
-- [heartwork](https://github.com/DRAG0NM/heartwork) —— Canevas de santé local-first, mesuré à des références personnelles, avec un coach IA conditionné par les preuves.
-- [AutoTune-Bot](https://github.com/DRAG0NM/AutoTune-Bot) —— Assistant de réglage PID AGNES/AGH pour la simulation d'un pendule inversé du second ordre, avec des preuves CSV, SVG et HTML reproductibles.
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) — Plugin DeepSeek Harness qui intègre à DSH l'enquête disque IA en lecture seule de Pare et son nettoyage par quarantaine réversible soumis à approbation.
+- [Bridge-DSH](https://github.com/DRAG0NM/Bridge-DSH) — Panneau de contrôle de délégation visuel et pont MCP à certificat TLS épinglé pour DeepSeek Harness (Web et bureau).
+- [Matlab-DSH](https://github.com/DRAG0NM/Matlab-DSH) — Exécuter MATLAB / GNU Octave en local depuis DeepSeek Harness, ou piloter une session MATLAB Online déjà connectée.
+- [astro-theme-interleaf](https://github.com/DRAG0NM/astro-theme-interleaf) — Thème de blog Astro multilingue pensé pour une lecture calme, une typographie soignée et une esthétique japonaise discrète.
+- [Pare](https://github.com/DRAG0NM/Pare) — Enquêteur disque IA autonome pour Windows, en version bureau et CLI, avec des plans de nettoyage révisables et une quarantaine réversible.
+- [heartwork](https://github.com/DRAG0NM/heartwork) — Canevas de santé local-first mesuré à votre propre référence, avec un coach IA conditionné par les preuves.
+- [SiteMind](https://github.com/DRAG0NM/SiteMind) — Multi-agent cognitif pour les actifs immobiliers qui transforme manuels, procédures, tarifs et bons de travail en décisions traçables.
 
 ## Licence
 

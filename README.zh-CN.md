@@ -276,11 +276,13 @@ npm run check         # 串联 typecheck、单测、构建、冒烟与全部六�
 
 ## DRAG0NM 的更多项目
 
-- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— 面向 DeepSeek Harness 的 Pare 磁盘调研插件：只读调查工具、审批受控的可逆清理与哈希校验内核。
-- [Pare](https://github.com/DRAG0NM/Pare) —— 面向 Windows 的 AI 磁盘调研工具，定位机器专属的冗余占用，每一步都可审查、可回退。
-- [SiteMind](https://github.com/DRAG0NM/SiteMind) —— 设施资产认知智能体，将设备手册、规程、电价政策与工单读成可追溯的运维决策。
-- [heartwork](https://github.com/DRAG0NM/heartwork) —— 本地优先的健康画布，对照个人基线与证据门控给出 AI 教练建议。
-- [AutoTune-Bot](https://github.com/DRAG0NM/AutoTune-Bot) —— 面向二阶倒立摆仿真的 AGNES/AGH PID 整定助手，产出可复现的 CSV、SVG 与 HTML 证据。
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— DeepSeek Harness 插件，将 Pare 的只读 AI 磁盘调查与需审批的可撤回隔离清理接入 DSH。
+- [Bridge-DSH](https://github.com/DRAG0NM/Bridge-DSH) —— 面向 DeepSeek Harness（Web 与桌面端）的可视化委派控制面板与 TLS 证书固定 MCP 桥接工具。
+- [Matlab-DSH](https://github.com/DRAG0NM/Matlab-DSH) —— 在 DeepSeek Harness 中本地运行 MATLAB / GNU Octave，或控制已登录的 MATLAB Online 会话。
+- [astro-theme-interleaf](https://github.com/DRAG0NM/astro-theme-interleaf) —— 注重安静阅读体验、精致排版与克制日式美学的 Astro 多语言博客主题。
+- [Pare](https://github.com/DRAG0NM/Pare) —— 面向 Windows 的独立桌面版与 CLI AI 磁盘调查工具，提供可审查清理方案与可撤回隔离区。
+- [heartwork](https://github.com/DRAG0NM/heartwork) —— 基于个人基线对比的本地优先健康画布，内置经证据门控的 AI 教练。
+- [SiteMind](https://github.com/DRAG0NM/SiteMind) —— 面向设施资产的认知型多智能体，将手册、SOP、费率表与工单转化为可溯源的决策。
 
 ## 许可证
 
