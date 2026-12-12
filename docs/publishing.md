@@ -7,7 +7,7 @@ How a Protean release reaches someone else's machine, and how people find it.
 | Channel | Install command | Build needed on the user's side | When to use |
 |---|---|---|---|
 | npm | `dsh plugin --profile web add @drag0nm/protean` | No — `dist/` ships prebuilt | Default. This is the only frictionless path |
-| tarball | `dsh plugin --profile web add ./drag0nm-protean-0.10.0.tgz` | No | Offline or air-gapped machines, or a machine that already has the checkout |
+| tarball | `dsh plugin --profile web add ./drag0nm-protean-0.10.1.tgz` | No | Offline or air-gapped machines, or a machine that already has the checkout |
 | git | `dsh plugin --profile web add github:DRAG0NM/Protean-DSH` | Yes — pnpm runs `prepare` | Source users only; the user must allow the build script first |
 
 The git path is deliberately not the recommended one. pnpm refuses to run a
@@ -43,7 +43,7 @@ network or no toolchain.
    `bin/`, `cordis.patch.yml`, `LICENSE`, `THIRD_PARTY_NOTICES.md` and the two
    READMEs, and no sources or tests.
 5. `npm publish --access public`.
-6. Tag the release: `git tag v0.10.0 && git push --tags`.
+6. Tag the release: `git tag v0.10.1 && git push --tags`.
 
 The package is scoped (`@drag0nm/`), so it stays private by default and needs
 `--access public` the first time.
@@ -102,7 +102,7 @@ the plugin icon at the repository's own `docs/images/icon.svg`:
       "repository": { "url": "https://github.com/DRAG0NM/Protean-DSH" },
       "versions": [
         {
-          "version": "0.10.0",
+          "version": "0.10.1",
           "publishTimestamp": 1790000000,
           "source": { "type": "npm" },
           "engines": { "dsh": ">=0.2.2-rc.5 <0.3.0" }
@@ -142,7 +142,7 @@ Ordered by what actually moves the needle:
 
 ## Withdrawing a release
 
-`npm unpublish @drag0nm/protean@0.10.0` is allowed by npm for a short window and
+`npm unpublish @drag0nm/protean@0.10.1` is allowed by npm for a short window and
 leaves a residue in the registry. Prefer `npm deprecate` to mark a broken version
 and publish a fixed one. Then remove the version from the index entry and update
 the `versions` array; the index is the only place that needs editing.

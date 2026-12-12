@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img alt="版本 0.10.0" src="https://img.shields.io/badge/version-0.10.0-3f8f63?style=flat-square&labelColor=09130f">
+  <img alt="版本 0.10.1" src="https://img.shields.io/badge/version-0.10.1-3f8f63?style=flat-square&labelColor=09130f">
   <img alt="DeepSeek Harness 0.2.2-rc.5" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-173127?style=flat-square&labelColor=09130f">
   <img alt="node 22.19 以上" src="https://img.shields.io/badge/node-%E2%89%A522.19-173127?style=flat-square&labelColor=09130f">
   <img alt="42 個工具" src="https://img.shields.io/badge/42-tools-a2843f?style=flat-square&labelColor=09130f">
