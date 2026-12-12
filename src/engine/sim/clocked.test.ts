@@ -707,6 +707,469 @@ test('74HC595 asynchronously clears the shift register with ~SRCLR low', () => {
   }
 })
 
+// ---------------------------------------------------------------------------
+// Regression group 1: a 74HC74 whose asynchronous inputs are wired, either back
+// from its own outputs or to a contended net.
+// ---------------------------------------------------------------------------
+
+/** Draw an orthogonal polyline through every point of a wiring run. */
+function polyline(design: Design, points: readonly Point[]): Design {
+  let next = design
+  for (let index = 1; index < points.length; index += 1) {
+    const a = points[index - 1]
+    const b = points[index]
+    if (a.x === b.x && a.y === b.y) continue
+    next = addWire(next, a, b).design
+  }
+  return next
+}
+
+/**
+ * A 74HC74 at (600, 400) with supply rails, a clock, a high data input and both
+ * asynchronous inputs driven high. Q and QN are labelled so their nets exist.
+ *
+ * Pass `clrSource: false` to leave ~CLR with no driver of its own, so a wire
+ * from an output can drive it without fighting a logic source.
+ */
+function wiredFlipFlop(options: { clrSource?: boolean } = {}): Design {
+  let design = createDesign({ sheet: { width: 1400, height: 1400 } })
+  design = addPart(design, { symbol: '74HC74', at: { x: 600, y: 400 }, ref: 'U1' }).design
+  design = addPart(design, { symbol: 'PWR_VCC', at: { x: 1000, y: 100 } }).design
+  design = addPart(design, { symbol: 'PWR_GND', at: { x: 200, y: 900 } }).design
+  // VCC is pin 14 at (800, 100); GND is pin 7 at (400, 700).
+  design = polyline(design, [{ x: 1000, y: 100 }, { x: 800, y: 100 }])
+  design = polyline(design, [{ x: 200, y: 900 }, { x: 200, y: 700 }, { x: 400, y: 700 }])
+  design = addPart(design, { symbol: 'CLOCK', at: { x: 200, y: 300 }, ref: 'CK1' }).design
+  design = polyline(design, [{ x: 200, y: 300 }, { x: 400, y: 300 }])
+  const stimuli: ReadonlyArray<readonly [string, number, '0' | '1']> = [
+    ['ST_D', 200, '1'],
+    ['ST_CLR', 100, '1'],
+    ['ST_PRE', 400, '1'],
+  ]
+  for (const [ref, y, logic] of stimuli) {
+    if (ref === 'ST_CLR' && options.clrSource === false) continue
+    design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 200, y }, ref, properties: { logic } }).design
+    design = polyline(design, [{ x: 200, y }, { x: 400, y }])
+  }
+  design = addLabel(design, 'Q', { x: 400, y: 500 })
+  design = addLabel(design, 'QN', { x: 400, y: 600 })
+  return design
+}
+
+test('74HC74 with QN wired back to CLR is cleared again in the same high phase', () => {
+  // Q starts at 0, so QN is high and CLR released. The rising edge captures
+  // D=1, which pulls QN low, and the asynchronous clear then drags Q back to 0
+  // before the cycle is sampled. QN is the only driver of ~CLR here.
+  const design = polyline(wiredFlipFlop({ clrSource: false }), [
+    { x: 400, y: 600 },
+    { x: 300, y: 600 },
+    { x: 300, y: 100 },
+    { x: 400, y: 100 },
+  ])
+  const result = simulateClocked(design, { cycles: 4 })
+  assert.equal(result.settled, true)
+  assert.deepEqual(sequence(result, 'Q'), ['0', '0', '0', '0'])
+  assert.deepEqual(sequence(result, 'QN'), ['1', '1', '1', '1'])
+  for (let cycle = 1; cycle <= 4; cycle += 1) {
+    assert.equal(levelAt(result, cycle, 'QN'), not(levelAt(result, cycle, 'Q')), `cycle ${cycle}`)
+  }
+})
+
+test('74HC74 with CLR and PRE both low holds both outputs at X and reports one contention', () => {
+  // The levels are the same in the clock-low, edge and clock-high phases, so
+  // every phase sees the illegal combination; it is reported once per run.
+  const result = simulateClocked(wiredFlipFlop(), {
+    cycles: 3,
+    states: { ST_CLR: '0', ST_PRE: '0' },
+  })
+  for (let cycle = 1; cycle <= 3; cycle += 1) {
+    assert.equal(levelAt(result, cycle, 'Q'), 'X', `Q in cycle ${cycle}`)
+    assert.equal(levelAt(result, cycle, 'QN'), 'X', `QN in cycle ${cycle}`)
+  }
+  const contention = result.diagnostics.filter((entry) => entry.code === 'contention')
+  assert.equal(contention.length, 1, 'the illegal state is reported once, not once per phase')
+  assert.equal(contention[0]?.ref, 'U1')
+  assert.match(contention[0]?.message ?? '', /not a legal 74HC74/)
+})
+
+test('74HC74 reads an X on CLR or PRE and drives both outputs to X', () => {
+  // A second, opposite stimulus taps the same net as the async input: two
+  // drivers short to X, which is an undecided asynchronous control.
+  for (const victim of ['CLR', 'PRE'] as const) {
+    const pinY = victim === 'CLR' ? 100 : 400
+    const tapY = victim === 'CLR' ? 150 : 450
+    let design = wiredFlipFlop()
+    design = addPart(design, {
+      symbol: 'LOGICSTATE',
+      at: { x: 350, y: tapY },
+      ref: 'ST_X',
+      properties: { logic: '0' },
+    }).design
+    design = polyline(design, [{ x: 350, y: tapY }, { x: 350, y: pinY }])
+
+    const result = simulateClocked(design, { cycles: 2 })
+    assert.deepEqual(sequence(result, 'Q'), ['X', 'X'], `${victim} = X must drive Q to X`)
+    assert.deepEqual(sequence(result, 'QN'), ['X', 'X'], `${victim} = X must drive QN to X`)
+    assert.equal(levelAt(result, 1, victim === 'CLR' ? 'Q' : 'QN'), 'X')
+    assert.ok(
+      !result.diagnostics.some((entry) => entry.code === 'unpowered-part'),
+      'the flip-flop is still powered',
+    )
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Regression group 2: source-level controls that feedback loops exercise.
+// ---------------------------------------------------------------------------
+
+/**
+ * A 74HC161 at (700, 800) counting freely, with a 74HC00 NAND at (1400, 700)
+ * gating QA and QB back into ~CLR: the counter clears itself at count 3.
+ */
+function selfClearingCounter(): Design {
+  let design = createDesign({ sheet: { width: 2000, height: 1600 } })
+  design = addPart(design, { symbol: '74HC161', at: { x: 700, y: 800 }, ref: 'U1' }).design
+  design = addPart(design, { symbol: '74HC00', at: { x: 1400, y: 700 }, ref: 'U2' }).design
+  design = addPart(design, { symbol: 'PWR_VCC', at: { x: 700, y: 250 }, ref: 'PWR1' }).design
+  design = addPart(design, { symbol: 'PWR_GND', at: { x: 300, y: 1350 }, ref: 'PWR2' }).design
+  design = addPart(design, { symbol: 'PWR_VCC', at: { x: 1800, y: 200 }, ref: 'PWR3' }).design
+  design = addPart(design, { symbol: 'PWR_GND', at: { x: 1000, y: 1200 }, ref: 'PWR4' }).design
+  // U1: VCC pin 16 at (900, 450), GND pin 8 at (500, 1150).
+  design = polyline(design, [{ x: 700, y: 250 }, { x: 900, y: 250 }, { x: 900, y: 450 }])
+  design = polyline(design, [{ x: 300, y: 1350 }, { x: 500, y: 1350 }, { x: 500, y: 1150 }])
+  // U2: VCC pin 14 at (1600, 400), GND pin 7 at (1200, 1000).
+  design = polyline(design, [{ x: 1800, y: 200 }, { x: 1800, y: 400 }, { x: 1600, y: 400 }])
+  design = polyline(design, [{ x: 1000, y: 1200 }, { x: 1000, y: 1000 }, { x: 1200, y: 1000 }])
+
+  // QA (pin 14) and QB (pin 13) feed the NAND gate, whose output is ~CLR.
+  design = polyline(design, [{ x: 900, y: 650 }, { x: 1050, y: 650 }, { x: 1050, y: 400 }, { x: 1200, y: 400 }])
+  design = polyline(design, [{ x: 900, y: 750 }, { x: 1000, y: 750 }, { x: 1000, y: 500 }, { x: 1200, y: 500 }])
+  design = polyline(design, [
+    { x: 1200, y: 600 },
+    { x: 1120, y: 600 },
+    { x: 1120, y: 150 },
+    { x: 400, y: 150 },
+    { x: 400, y: 450 },
+    { x: 500, y: 450 },
+  ])
+
+  const left: ReadonlyArray<readonly [string, number, '0' | '1']> = [
+    ['ST_A', 650, '0'],
+    ['ST_B', 750, '0'],
+    ['ST_C', 850, '0'],
+    ['ST_D', 950, '0'],
+    ['ST_ENP', 1050, '1'],
+  ]
+  for (const [ref, y, logic] of left) {
+    design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 300, y }, ref, properties: { logic } }).design
+    design = polyline(design, [{ x: 300, y }, { x: 500, y }])
+  }
+  const right: ReadonlyArray<readonly [string, number, '0' | '1']> = [
+    ['ST_ENT', 1050, '1'],
+    ['ST_LOAD', 1150, '1'],
+  ]
+  for (const [ref, y, logic] of right) {
+    design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 1100, y }, ref, properties: { logic } }).design
+    design = polyline(design, [{ x: 1100, y }, { x: 900, y }])
+  }
+  design = addPart(design, { symbol: 'CLOCK', at: { x: 300, y: 550 }, ref: 'CK1' }).design
+  design = polyline(design, [{ x: 300, y: 550 }, { x: 500, y: 550 }])
+  design = addLabel(design, 'QA', { x: 900, y: 650 })
+  design = addLabel(design, 'QB', { x: 900, y: 750 })
+  design = addLabel(design, 'QC', { x: 900, y: 850 })
+  design = addLabel(design, 'QD', { x: 900, y: 950 })
+  return design
+}
+
+test('74HC161 clears itself through a gate in the high phase and counts again from zero', () => {
+  const result = simulateClocked(selfClearingCounter(), {
+    cycles: 6,
+    states: { ST_ENP: '1', ST_ENT: '1', ST_LOAD: '1', ST_A: '0', ST_B: '0', ST_C: '0', ST_D: '0' },
+  })
+  assert.equal(result.settled, true)
+  // The counter reaches 3, NAND(QA, QB) pulls ~CLR low, and the high phase
+  // already samples the cleared count; the next edge counts from 0 again.
+  assert.deepEqual(
+    Array.from({ length: 6 }, (_, index) => countAt(result, index + 1)),
+    [1, 2, 0, 1, 2, 0],
+  )
+})
+
+/**
+ * A 74HC595 at (700, 700) fed by a "1" on SER, a 74HC161 sequencer at
+ * (1600, 700), a 74HC08 gating the shift clock into RCLK, a 74HC74 delaying
+ * QD by one cycle, and a 74HC04 inverting that delayed level into ~SRCLR. The
+ * counter makes RCLK rise only on cycles 3, 4, 7, 8, 11, ... and raises QD at
+ * cycle 8, so ~SRCLR goes low from cycle 9.
+ */
+function latchedShiftRegister(): Design {
+  let design = createDesign({ sheet: { width: 3200, height: 2400 } })
+  design = addPart(design, { symbol: '74HC595', at: { x: 700, y: 700 }, ref: 'U1' }).design
+  design = addPart(design, { symbol: '74HC161', at: { x: 1600, y: 700 }, ref: 'U2' }).design
+  design = addPart(design, { symbol: '74HC08', at: { x: 1600, y: 1700 }, ref: 'U3' }).design
+  design = addPart(design, { symbol: '74HC04', at: { x: 2600, y: 1700 }, ref: 'U4' }).design
+  // U5 delays QD by one cycle, so ~SRCLR drops only after QH' has been sampled
+  // high. Its second half is unused and its inputs stay tied.
+  design = addPart(design, { symbol: '74HC74', at: { x: 2500, y: 700 }, ref: 'U5' }).design
+  const rails: ReadonlyArray<readonly [string, string, number, number]> = [
+    ['PWR1', 'PWR_VCC', 1100, 150],
+    ['PWR2', 'PWR_GND', 300, 1250],
+    ['PWR3', 'PWR_VCC', 2050, 150],
+    ['PWR4', 'PWR_GND', 1400, 1250],
+    ['PWR5', 'PWR_VCC', 2050, 1200],
+    ['PWR6', 'PWR_GND', 1200, 2200],
+    ['PWR7', 'PWR_VCC', 3050, 1200],
+    ['PWR8', 'PWR_GND', 2200, 2200],
+    ['PWR9', 'PWR_VCC', 2950, 200],
+    ['PWR10', 'PWR_GND', 2100, 1200],
+  ]
+  for (const [ref, symbol, x, y] of rails) {
+    design = addPart(design, { symbol, at: { x, y }, ref }).design
+  }
+  // U1 VCC pin 16 at (900, 350), GND pin 8 at (500, 1050).
+  design = polyline(design, [{ x: 1100, y: 150 }, { x: 1100, y: 350 }, { x: 900, y: 350 }])
+  design = polyline(design, [{ x: 300, y: 1250 }, { x: 300, y: 1050 }, { x: 500, y: 1050 }])
+  // U2 VCC pin 16 at (1800, 350), GND pin 8 at (1400, 1050).
+  design = polyline(design, [{ x: 2050, y: 150 }, { x: 2050, y: 350 }, { x: 1800, y: 350 }])
+  design = polyline(design, [{ x: 1400, y: 1250 }, { x: 1400, y: 1050 }])
+  // U3 VCC pin 14 at (1800, 1400), GND pin 7 at (1400, 2000).
+  design = polyline(design, [{ x: 2050, y: 1200 }, { x: 2050, y: 1400 }, { x: 1800, y: 1400 }])
+  design = polyline(design, [{ x: 1200, y: 2200 }, { x: 1200, y: 2000 }, { x: 1400, y: 2000 }])
+  // U4 VCC pin 14 at (2800, 1400), GND pin 7 at (2400, 2000).
+  design = polyline(design, [{ x: 3050, y: 1200 }, { x: 3050, y: 1400 }, { x: 2800, y: 1400 }])
+  design = polyline(design, [{ x: 2200, y: 2200 }, { x: 2200, y: 2000 }, { x: 2400, y: 2000 }])
+  // U5 VCC pin 14 at (2700, 400), GND pin 7 at (2300, 1000).
+  design = polyline(design, [{ x: 2950, y: 200 }, { x: 2950, y: 400 }, { x: 2700, y: 400 }])
+  design = polyline(design, [{ x: 2100, y: 1200 }, { x: 2100, y: 1000 }, { x: 2300, y: 1000 }])
+
+  // U1 controls: SER pin 14 at (900, 550), ~OE 13 at (900, 650),
+  // SRCLK 11 at (900, 850), RCLK 12 at (900, 750), ~SRCLR 10 at (900, 950).
+  design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 1150, y: 550 }, ref: 'ST_SER', properties: { logic: '1' } }).design
+  design = polyline(design, [{ x: 1150, y: 550 }, { x: 900, y: 550 }])
+  design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 1150, y: 650 }, ref: 'ST_OE', properties: { logic: '0' } }).design
+  design = polyline(design, [{ x: 1150, y: 650 }, { x: 900, y: 650 }])
+  design = addPart(design, { symbol: 'CLOCK', at: { x: 1150, y: 850 }, ref: 'CK1' }).design
+  design = polyline(design, [{ x: 1150, y: 850 }, { x: 900, y: 850 }])
+  design = addLabel(design, 'QA', { x: 900, y: 450 })
+  design = addLabel(design, "QH'", { x: 900, y: 1050 })
+
+  // U2 sequencer: ~CLR 1, CLK 2, A-D 3..6, ENP 7 on the left;
+  // ENT 10 and ~LOAD 9 on the right.
+  design = addPart(design, { symbol: 'CLOCK', at: { x: 1150, y: 450 }, ref: 'CK2' }).design
+  design = polyline(design, [{ x: 1150, y: 450 }, { x: 1400, y: 450 }])
+  const counterStimuli: ReadonlyArray<readonly [string, number, '0' | '1']> = [
+    ['ST_CLR', 350, '1'],
+    ['ST_A', 550, '0'],
+    ['ST_B', 650, '0'],
+    ['ST_C', 750, '0'],
+    ['ST_D', 850, '0'],
+    ['ST_ENP', 950, '1'],
+  ]
+  for (const [ref, y, logic] of counterStimuli) {
+    design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 1250, y }, ref, properties: { logic } }).design
+    design = polyline(design, [{ x: 1250, y }, { x: 1400, y }])
+  }
+  design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 2050, y: 950 }, ref: 'ST_ENT', properties: { logic: '1' } }).design
+  design = polyline(design, [{ x: 2050, y: 950 }, { x: 1800, y: 950 }])
+  design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 2050, y: 1050 }, ref: 'ST_LOAD', properties: { logic: '1' } }).design
+  design = polyline(design, [{ x: 2050, y: 1050 }, { x: 1800, y: 1050 }])
+  design = addLabel(design, 'CQA', { x: 1800, y: 550 })
+  design = addLabel(design, 'CQB', { x: 1800, y: 650 })
+  design = addLabel(design, 'CQD', { x: 1800, y: 850 })
+
+  // RCLK = AND(CK3, QB). The gate output returns to U1 around the sequencer;
+  // RCLK 12 sits between ~OE and SRCLK, so this run crosses the SRCLK wire
+  // once without a junction and stays a separate net.
+  design = addPart(design, { symbol: 'CLOCK', at: { x: 1150, y: 1400 }, ref: 'CK3' }).design
+  design = polyline(design, [{ x: 1150, y: 1400 }, { x: 1400, y: 1400 }])
+  design = polyline(design, [{ x: 1800, y: 650 }, { x: 2000, y: 650 }, { x: 2000, y: 1550 }, { x: 1450, y: 1550 }, { x: 1450, y: 1500 }, { x: 1400, y: 1500 }])
+  design = polyline(design, [{ x: 1400, y: 1600 }, { x: 1000, y: 1600 }, { x: 1000, y: 750 }, { x: 900, y: 750 }])
+
+  // U5 delays QD by one cycle. Its clock is CK4 and its D is QD; its Q feeds
+  // the inverter, so ~SRCLR drops only from cycle 9, after QH' has been
+  // sampled high at cycle 8.
+  design = addPart(design, { symbol: 'CLOCK', at: { x: 2100, y: 600 }, ref: 'CK4' }).design
+  design = polyline(design, [{ x: 2100, y: 600 }, { x: 2300, y: 600 }])
+  design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 2100, y: 400 }, ref: 'ST_HCLR', properties: { logic: '1' } }).design
+  design = polyline(design, [{ x: 2100, y: 400 }, { x: 2300, y: 400 }])
+  design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 2100, y: 700 }, ref: 'ST_HPRE', properties: { logic: '1' } }).design
+  design = polyline(design, [{ x: 2100, y: 700 }, { x: 2300, y: 700 }])
+  // Unused second half of U5: tie every input so nothing floats.
+  const ties: ReadonlyArray<readonly [string, number, '0' | '1']> = [
+    ['ST_2CLR', 500, '1'],
+    ['ST_2D', 600, '0'],
+    ['ST_2CLK', 700, '0'],
+    ['ST_2PRE', 800, '1'],
+  ]
+  for (const [ref, y, logic] of ties) {
+    design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 2950, y }, ref, properties: { logic } }).design
+    design = polyline(design, [{ x: 2950, y }, { x: 2700, y }])
+  }
+
+  // QD feeds U5.D and the spare inverter input U4.2A; its 2Y stays open.
+  design = polyline(design, [{ x: 1800, y: 850 }, { x: 1900, y: 850 }, { x: 1900, y: 500 }, { x: 2300, y: 500 }])
+  design = polyline(design, [{ x: 1800, y: 850 }, { x: 2200, y: 850 }, { x: 2200, y: 1600 }, { x: 2400, y: 1600 }])
+
+  // ~SRCLR = NOT(U5.Q), through inverter 1A/1Y at (2400, 1400)/(2400, 1500).
+  design = polyline(design, [
+    { x: 2300, y: 800 },
+    { x: 2250, y: 800 },
+    { x: 2250, y: 1350 },
+    { x: 2350, y: 1350 },
+    { x: 2350, y: 1400 },
+    { x: 2400, y: 1400 },
+  ])
+  design = polyline(design, [
+    { x: 2400, y: 1500 },
+    { x: 2150, y: 1500 },
+    { x: 2150, y: 1300 },
+    { x: 1050, y: 1300 },
+    { x: 1050, y: 950 },
+    { x: 900, y: 950 },
+  ])
+  return design
+}
+
+test('74HC595 keeps its latch when ~SRCLR drops without an RCLK edge, then latches the cleared stages', () => {
+  const result = simulateClocked(latchedShiftRegister(), { cycles: 12 })
+  assert.equal(result.settled, true)
+  assert.deepEqual(result.diagnostics, [], 'the fixture must be fully driven and powered')
+
+  // RCLK rises on cycles 3, 4, 7 and 8, so QA is a latched "1" from cycle 3.
+  // The counter raises QD from cycle 9 on: ~SRCLR is low while RCLK stays low in
+  // cycles 9 and 10, so QA holds its one and QH' follows the cleared shift
+  // stages down to 0. The next RCLK edge, in cycle 11, latches the cleared
+  // stages into QA without ~SRCLR having to move.
+  assert.deepEqual(sequence(result, 'QA'), ['0', '0', '1', '1', '1', '1', '1', '1', '1', '1', '0', '0'])
+  assert.deepEqual(sequence(result, "QH'"), ['0', '0', '0', '0', '0', '0', '0', '1', '0', '0', '0', '0'])
+  assert.equal(levelAt(result, 9, 'QA'), '1', 'no RCLK edge in cycle 9, so the latch holds')
+  assert.equal(levelAt(result, 9, "QH'"), '0', 'the shift stages are cleared in cycle 9')
+  assert.equal(levelAt(result, 10, 'QA'), '1', 'the latch still holds while ~SRCLR is low')
+  assert.equal(levelAt(result, 11, 'QA'), '0', 'the next RCLK edge latches the cleared stages')
+})
+
+// ---------------------------------------------------------------------------
+// Regression group 3: a supply that drops mid-run and comes back.
+// ---------------------------------------------------------------------------
+
+/**
+ * A 74HC161 sequencer U0, a 74HC00 gate U2 and a 74HC161 counter U3. U2 and U3
+ * take VCC from the fixed rail but their GND from U0.QB, which is low in cycle
+ * 1, high in cycles 2 and 3, and low again in cycle 4: a two-cycle dropout that
+ * ends on the last sampled cycle.
+ *
+ * U2 is a 74HC00 at (600, 700), U3 a 74HC161 at (600, 1500) and U0 a 74HC161
+ * at (1500, 1500).
+ */
+function switchedRailDesign(): Design {
+  let design = createDesign({ sheet: { width: 2200, height: 2400 } })
+  design = addPart(design, { symbol: '74HC161', at: { x: 1500, y: 1500 }, ref: 'U0' }).design
+  design = addPart(design, { symbol: '74HC00', at: { x: 600, y: 700 }, ref: 'U2' }).design
+  design = addPart(design, { symbol: '74HC161', at: { x: 600, y: 1500 }, ref: 'U3' }).design
+  design = addPart(design, { symbol: 'PWR_VCC', at: { x: 1000, y: 200 }, ref: 'PWR1' }).design
+  design = addPart(design, { symbol: 'PWR_VCC', at: { x: 1000, y: 950 }, ref: 'PWR2' }).design
+  design = addPart(design, { symbol: 'PWR_VCC', at: { x: 1950, y: 950 }, ref: 'PWR5' }).design
+  design = addPart(design, { symbol: 'PWR_GND', at: { x: 1100, y: 2050 }, ref: 'PWR6' }).design
+  // U2 VCC pin 14 at (800, 400), U3 VCC pin 16 at (800, 1150).
+  design = polyline(design, [{ x: 1000, y: 200 }, { x: 1000, y: 400 }, { x: 800, y: 400 }])
+  design = polyline(design, [{ x: 1000, y: 950 }, { x: 1000, y: 1150 }, { x: 800, y: 1150 }])
+  // U0 VCC pin 16 at (1700, 1150), GND pin 8 at (1300, 1850).
+  design = polyline(design, [{ x: 1950, y: 950 }, { x: 1950, y: 1150 }, { x: 1700, y: 1150 }])
+  design = polyline(design, [{ x: 1100, y: 2050 }, { x: 1100, y: 1850 }, { x: 1300, y: 1850 }])
+
+  // U0.QB (pin 13 at 1700, 1450) is the switched ground for U2 and U3.
+  design = polyline(design, [
+    { x: 1700, y: 1450 },
+    { x: 1800, y: 1450 },
+    { x: 1800, y: 2150 },
+    { x: 450, y: 2150 },
+    { x: 450, y: 1000 },
+    { x: 400, y: 1000 },
+  ])
+  design = polyline(design, [{ x: 450, y: 1850 }, { x: 400, y: 1850 }])
+
+  // U0 sequencer controls.
+  const sequencerStimuli: ReadonlyArray<readonly [string, number, '0' | '1']> = [
+    ['ST_CLR0', 1150, '1'],
+    ['ST_A0', 1350, '0'],
+    ['ST_B0', 1450, '0'],
+    ['ST_C0', 1550, '0'],
+    ['ST_D0', 1650, '0'],
+    ['ST_ENP0', 1750, '1'],
+  ]
+  for (const [ref, y, logic] of sequencerStimuli) {
+    design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 1100, y }, ref, properties: { logic } }).design
+    design = polyline(design, [{ x: 1100, y }, { x: 1300, y }])
+  }
+  design = addPart(design, { symbol: 'CLOCK', at: { x: 1100, y: 1250 }, ref: 'CK0' }).design
+  design = polyline(design, [{ x: 1100, y: 1250 }, { x: 1300, y: 1250 }])
+  design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 1900, y: 1750 }, ref: 'ST_ENT0', properties: { logic: '1' } }).design
+  design = polyline(design, [{ x: 1900, y: 1750 }, { x: 1700, y: 1750 }])
+  design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 1900, y: 1850 }, ref: 'ST_LOAD0', properties: { logic: '1' } }).design
+  design = polyline(design, [{ x: 1900, y: 1850 }, { x: 1700, y: 1850 }])
+
+  // U2: a NAND with a high and a low input.
+  design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 200, y: 400 }, ref: 'ST_1A', properties: { logic: '1' } }).design
+  design = polyline(design, [{ x: 200, y: 400 }, { x: 400, y: 400 }])
+  design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 200, y: 500 }, ref: 'ST_1B', properties: { logic: '0' } }).design
+  design = polyline(design, [{ x: 200, y: 500 }, { x: 400, y: 500 }])
+  design = addLabel(design, 'OUT1', { x: 400, y: 600 })
+
+  // U3: ~CLR 1, CLK 2, A-D 3..6, ENP 7 on the left, ENT 10, ~LOAD 9 on the
+  // right. Its GND pin 8 at (400, 1850) hangs on the switched ground.
+  const counterStimuli: ReadonlyArray<readonly [string, number, '0' | '1']> = [
+    ['ST_CLR3', 1150, '1'],
+    ['ST_A', 1350, '0'],
+    ['ST_B', 1450, '0'],
+    ['ST_C', 1550, '0'],
+    ['ST_D', 1650, '0'],
+    ['ST_ENP', 1750, '1'],
+  ]
+  for (const [ref, y, logic] of counterStimuli) {
+    design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 200, y }, ref, properties: { logic } }).design
+    design = polyline(design, [{ x: 200, y }, { x: 400, y }])
+  }
+  design = addPart(design, { symbol: 'CLOCK', at: { x: 200, y: 1250 }, ref: 'CK2' }).design
+  design = polyline(design, [{ x: 200, y: 1250 }, { x: 400, y: 1250 }])
+  design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 1000, y: 1750 }, ref: 'ST_ENT', properties: { logic: '1' } }).design
+  design = polyline(design, [{ x: 1000, y: 1750 }, { x: 800, y: 1750 }])
+  design = addPart(design, { symbol: 'LOGICSTATE', at: { x: 1000, y: 1850 }, ref: 'ST_LOAD', properties: { logic: '1' } }).design
+  design = polyline(design, [{ x: 1000, y: 1850 }, { x: 800, y: 1850 }])
+  for (const [net, y] of [
+    ['CRCO', 1250],
+    ['CQA', 1350],
+    ['CQB', 1450],
+    ['CQC', 1550],
+    ['CQD', 1650],
+  ] as const) {
+    design = addLabel(design, net, { x: 800, y })
+  }
+  return design
+}
+
+test('a switched ground reads X while it is high, and the powered-back gate recovers cleanly', () => {
+  const result = simulateClocked(switchedRailDesign(), { cycles: 4 })
+  assert.equal(result.settled, true)
+
+  // U0.QB is 0 in cycle 1, 1 in cycles 2 and 3, and 0 again in cycle 4.
+  assert.deepEqual(sequence(result, 'OUT1'), ['1', 'X', 'X', '1'])
+  assert.deepEqual(sequence(result, 'CQA'), ['1', 'X', 'X', 'X'])
+
+  // The counter was powered at the cycle-2 edge, so it really reached 1; after
+  // the dropout its state is unknown and it must not resurrect the old count.
+  for (const name of ['CRCO', 'CQA', 'CQB', 'CQC', 'CQD']) {
+    assert.equal(levelAt(result, 2, name), 'X', `${name} reads X while the ground is high`)
+    assert.equal(levelAt(result, 3, name), 'X', `${name} still reads X`)
+    assert.equal(levelAt(result, 4, name), 'X', `${name} did not resurrect its pre-outage value`)
+  }
+
+  // One diagnostic per unpowered ref, no matter how many phases or cycles saw
+  // it: the ref list is exact, not padded.
+  const refs = result.diagnostics.filter((entry) => entry.code === 'unpowered-part').map((entry) => entry.ref)
+  assert.deepEqual(refs, ['U2', 'U3'])
+  assert.deepEqual(new Set(refs), new Set(['U2', 'U3']))
+})
+
 test('the sequential table exposes the counter and shift-register machines', () => {
   const counter = sequentialModelForSymbol('74hc161')
   assert.ok(counter)

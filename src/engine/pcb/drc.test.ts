@@ -159,6 +159,56 @@ test('a shared endpoint is a route joint, not a short', () => {
   assert.deepEqual(result.issues, [])
 })
 
+test('a shared endpoint between two different nets is still a short', () => {
+  const design = pcb({
+    tracks: [
+      track('T1', { x: 100, y: 100 }, { x: 300, y: 100 }, 10, 'top', 'VCC'),
+      track('T2', { x: 300, y: 100 }, { x: 500, y: 100 }, 10, 'top', 'GND'),
+    ],
+    vias: [
+      via({ x: 100, y: 100 }),
+      via({ x: 300, y: 100 }),
+      via({ x: 500, y: 100 }),
+    ],
+  })
+  const result = checkPcb(design, RULES)
+  assert.equal(findings(result, 'track-short').length, 1)
+})
+
+test('a shared endpoint with one unknown net is still a short', () => {
+  const design = pcb({
+    tracks: [
+      track('T1', { x: 100, y: 100 }, { x: 300, y: 100 }, 10, 'top', 'OUT'),
+      track('T2', { x: 300, y: 100 }, { x: 500, y: 100 }),
+    ],
+    vias: [
+      via({ x: 100, y: 100 }),
+      via({ x: 300, y: 100 }),
+      via({ x: 500, y: 100 }),
+    ],
+  })
+  const result = checkPcb(design, RULES)
+  assert.equal(findings(result, 'track-short').length, 1)
+})
+
+test('same-net tracks may share an endpoint', () => {
+  const design = pcb({
+    tracks: [
+      track('T1', { x: 100, y: 100 }, { x: 300, y: 100 }, 10, 'top', 'OUT'),
+      track('T2', { x: 300, y: 100 }, { x: 500, y: 100 }, 10, 'top', 'OUT'),
+    ],
+    vias: [
+      via({ x: 100, y: 100 }),
+      via({ x: 300, y: 100 }),
+      via({ x: 500, y: 100 }),
+    ],
+  })
+  const result = checkPcb(design, RULES)
+  assert.equal(findings(result, 'track-short').length, 0)
+  assert.equal(findings(result, 'track-clearance').length, 0)
+  assert.deepEqual(result.issues, [])
+})
+
 test('a track leaving the board outline is reported', () => {
   const outside = pcb({
     tracks: [track('T1', { x: 900, y: 100 }, { x: 1100, y: 100 })],

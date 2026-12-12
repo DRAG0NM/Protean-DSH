@@ -93,6 +93,8 @@ interface CopperObstacle {
   bounds: RouteRect
   layer?: PcbLayer
   terminal?: boolean
+  /** A through-hole terminal already provides a legal layer transition. */
+  viaAllowed?: boolean
   gap: (a: Point, b: Point) => number
 }
 
@@ -113,15 +115,17 @@ function circleObstacle(at: Point, radius: number): CopperObstacle {
 }
 
 function padObstacle(pad: ResolvedPad, terminal: boolean): CopperObstacle {
-  const layer = isThroughHole(pad) ? undefined : pad.layer
+  const throughHole = isThroughHole(pad)
+  const layer = throughHole ? undefined : pad.layer
   if (pad.shape === 'circle') {
-    return { ...circleObstacle(pad.at, pad.size.w / 2), layer, terminal }
+    return { ...circleObstacle(pad.at, pad.size.w / 2), layer, terminal, viaAllowed: terminal && throughHole }
   }
   const rect = rectAround(pad.at, pad.size.w, pad.size.h)
   return {
     bounds: { x1: rect.left, y1: rect.top, x2: rect.right, y2: rect.bottom },
     layer,
     terminal,
+    viaAllowed: terminal && throughHole,
     gap: (a, b) => segmentRectangleDistance(a, b, rect),
   }
 }
@@ -279,8 +283,6 @@ function searchBoard(
   const ys = gridAxis(height, step, yFeatures)
   const rowSize = xs.length
   const nodeCount = rowSize * ys.length
-  const layerCount = allowLayerChanges ? ROUTE_LAYERS.length : from.layers.length
-  if (nodeCount * layerCount > settings.maxNodes) return null
 
   const nodeAt = ({ x, y }: Point): number => ys.indexOf(y) * rowSize + xs.indexOf(x)
   const encode = (node: number, layer: PcbLayer, axis: number): number =>
@@ -348,7 +350,9 @@ function searchBoard(
       const existing = existingVias.get(pointKey(at))
       const required = existing ? existing.pad / 2 + settings.clearance : viaAmount
       const blocked = viaObstacles.some((obstacle) =>
-        intersectsBounds(at, at, obstacle.bounds) && obstacle.gap(at, at) < required)
+        !obstacle.viaAllowed &&
+        intersectsBounds(at, at, obstacle.bounds) &&
+        obstacle.gap(at, at) < required)
       switchCost = blocked ? Infinity : existing ? 0 : settings.viaCost
       switchCosts.set(node, switchCost)
     }
@@ -423,7 +427,10 @@ export function routePcbConnection(
   const net = sameKnownNet(fromPad, toPad.net) ? fromPad.net : undefined
   const obstacles: CopperObstacle[] = []
   for (const pad of pads) {
-    if (!sameKnownNet(pad, net)) obstacles.push(padObstacle(pad, pad === fromPad || pad === toPad))
+    const terminal = pad === fromPad || pad === toPad
+    // Terminals remain via obstacles even when they share the requested net:
+    // a surface-mount pad is not a legal place to begin or end a new via.
+    if (terminal || !sameKnownNet(pad, net)) obstacles.push(padObstacle(pad, terminal))
   }
   for (const track of pcb.tracks) {
     if (!sameKnownNet(track, net)) obstacles.push(trackObstacle(track))
@@ -520,9 +527,38 @@ export function routeAllPcb(pcb: PcbDesign, options: PcbRouteAllOptions = {}): P
   const first = routeRound(pcb, edges, options)
   if (options.stopOnFailure || first.failures.length === 0) return first.summary
 
+  const edgeKey = (edge: NetEdge): string => {
+    const from = edge.pads[edge.from]
+    const to = edge.pads[edge.to]
+    return `${edge.net}\u0000${from.ref}\u0000${from.id}\u0000${to.ref}\u0000${to.id}`
+  }
   const failed = new Set(first.failures)
-  const reordered = [...first.failures, ...edges.filter((edge) => !failed.has(edge))]
-  if (reordered.every((edge, index) => edge === edges[index])) return first.summary
-  const retry = routeRound(pcb, reordered, options)
-  return retry.summary.routed > first.summary.routed ? retry.summary : first.summary
+  const failedFirst = first.failures
+  const orders: NetEdge[][] = [
+    [...failedFirst, ...edges.filter((edge) => !failed.has(edge))],
+    [...failedFirst].reverse().concat(edges.filter((edge) => !failed.has(edge))),
+    [...edges].sort((a, b) => {
+      const left = edgeKey(a)
+      const right = edgeKey(b)
+      return left === right ? 0 : left < right ? -1 : 1
+    }),
+  ]
+  const seenOrders = new Set<string>()
+  const candidates: PcbRouteAllResult[] = [first.summary]
+  const cost = (result: PcbRouteAllResult): number =>
+    result.tracks.reduce((sum, track) => sum + manhattan(track.a, track.b), 0) +
+    result.vias.length * routeSettings(options).viaCost
+  const better = (a: PcbRouteAllResult, b: PcbRouteAllResult): boolean =>
+    a.routed > b.routed || (a.routed === b.routed && cost(a) < cost(b))
+  for (const order of orders) {
+    const key = order.map(edgeKey).join('|')
+    if (seenOrders.has(key) || order.every((edge, index) => edge === edges[index])) continue
+    seenOrders.add(key)
+    // Keep retries bounded and always route from the original board so each
+    // ordering is an independent, reproducible attempt.
+    candidates.push(routeRound(pcb, order, options).summary)
+  }
+  let best = candidates[0]
+  for (const candidate of candidates.slice(1)) if (better(candidate, best)) best = candidate
+  return best
 }

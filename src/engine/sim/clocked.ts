@@ -272,6 +272,7 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
     levels: readonly LogicLevel[],
     snapshot: StateSnapshot,
     clockLevel: StrongLevel,
+    realtimeAsync = true,
   ): SettleRound => {
     const drivers: SimDriver[][] = Array.from({ length: netCount }, () => [])
     const drive = (ref: string, pin: string, level: LogicLevel): void => {
@@ -299,7 +300,22 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
       if (entry.model.kind === 'flipflops') {
         entry.model.units.forEach((unit, unitIndex) => {
           const stored = snapshot.flops.get(stateKey(entry.ref, unitIndex)) ?? '0'
-          const q: LogicLevel = powered ? stored : 'X'
+          const clear = readPin(levels, entry.ref, unit.clear)
+          const preset = readPin(levels, entry.ref, unit.preset)
+          let q: LogicLevel
+          if (
+            !powered ||
+            (realtimeAsync && (clear === '0' && preset === '0')) ||
+            (realtimeAsync && (clear === 'X' || preset === 'X'))
+          ) {
+            q = 'X'
+          } else if (realtimeAsync && clear === '0') {
+            q = '0'
+          } else if (realtimeAsync && preset === '0') {
+            q = '1'
+          } else {
+            q = stored
+          }
           drive(entry.ref, unit.q, q)
           drive(entry.ref, unit.qn, not(q))
         })
@@ -309,6 +325,7 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
           machine,
           (pin) => readPin(levels, entry.ref, pin),
           powered,
+          realtimeAsync,
         )
         for (const pin of entry.model.outputs) drive(entry.ref, pin, outputs[pin] ?? 'X')
       }
@@ -318,10 +335,14 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
   }
 
   /** Settle the combinational network to a fixed point with the clock fixed. */
-  const settle = (clockLevel: StrongLevel, snapshot: StateSnapshot): SettleResult => {
+  const settle = (
+    clockLevel: StrongLevel,
+    snapshot: StateSnapshot,
+    realtimeAsync = true,
+  ): SettleResult => {
     let levels = seedFor(clockLevel)
     const seen = new Set<string>([levels.join('|')])
-    let round = evaluate(levels, snapshot, clockLevel)
+    let round = evaluate(levels, snapshot, clockLevel, realtimeAsync)
     let converged = false
     for (let iteration = 1; ; iteration += 1) {
       if (round.levels.every((level, index) => level === levels[index])) {
@@ -333,7 +354,7 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
       if (seen.has(key)) break
       seen.add(key)
       if (iteration >= settleIterations) break
-      round = evaluate(levels, snapshot, clockLevel)
+      round = evaluate(levels, snapshot, clockLevel, realtimeAsync)
     }
     return { levels: round.levels, resolved: round.resolved, drivers: round.drivers, converged }
   }
@@ -373,14 +394,108 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
   }
   let state: StateSnapshot = { flops: flopState, machines: machineState }
   let finalLevels: LogicLevel[] = []
+  const unpowered = new Map<string, { power: PowerModel; levels: LogicLevel[] }>()
+
+  const recordUnpowered = (levels: readonly LogicLevel[]): void => {
+    for (const entry of modeled) {
+      const power = entry.model.power
+      if (power && !isPowered(entry.ref, power, levels) && !unpowered.has(entry.ref)) {
+        unpowered.set(entry.ref, { power, levels: [...levels] })
+      }
+    }
+    for (const entry of clockedParts) {
+      const power = entry.model.power
+      if (power && !isPowered(entry.ref, power, levels) && !unpowered.has(entry.ref)) {
+        unpowered.set(entry.ref, { power, levels: [...levels] })
+      }
+    }
+  }
+
+  const sameState = (a: StateSnapshot, b: StateSnapshot): boolean => {
+    if (a.flops.size !== b.flops.size || a.machines.size !== b.machines.size) return false
+    for (const [key, value] of a.flops) if (b.flops.get(key) !== value) return false
+    for (const [ref, value] of a.machines) {
+      const other = b.machines.get(ref)
+      if (!other) return false
+      for (const key of Object.keys(value)) if (other[key] !== value[key]) return false
+    }
+    return true
+  }
+
+  /** Apply only deterministic asynchronous effects found in a settled probe. */
+  const asyncState = (snapshot: StateSnapshot, probe: SettleResult): StateSnapshot => {
+    if (!probe.converged) return snapshot
+    const flops = new Map(snapshot.flops)
+    const machines = new Map(snapshot.machines)
+    for (const entry of clockedParts) {
+      const powered = entry.model.power ? isPowered(entry.ref, entry.model.power, probe.levels) : true
+      if (entry.model.kind === 'flipflops') {
+        entry.model.units.forEach((unit, unitIndex) => {
+          const key = stateKey(entry.ref, unitIndex)
+          if (!powered) {
+            flops.set(key, 'X')
+            return
+          }
+          const clear = readPin(probe.levels, entry.ref, unit.clear)
+          const preset = readPin(probe.levels, entry.ref, unit.preset)
+          if (clear === '0' && preset === '0') flops.set(key, 'X')
+          else if (clear === '0') flops.set(key, '0')
+          else if (preset === '0') flops.set(key, '1')
+        })
+      } else {
+        const current = snapshot.machines.get(entry.ref) ?? entry.model.initial
+        if (!powered) {
+          const unknown: Record<string, LogicLevel> = {}
+          for (const key of Object.keys(entry.model.initial)) unknown[key] = 'X'
+          machines.set(entry.ref, unknown)
+          continue
+        }
+        const clearPin = entry.model.symbol === '74HC161' ? '1' : entry.model.symbol === '74HC595' ? '10' : undefined
+        if (clearPin && readPin(probe.levels, entry.ref, clearPin) === '0') {
+          machines.set(entry.ref, entry.model.step(current, {
+            low: (pin) => readPin(probe.levels, entry.ref, pin),
+            high: (pin) => readPin(probe.levels, entry.ref, pin),
+            rising: () => false,
+          }))
+        }
+      }
+    }
+    return { flops, machines }
+  }
+
+  /** Probe with stored state, settle async state, then settle realtime outputs. */
+  const settleWithAsync = (
+    clockLevel: StrongLevel,
+    snapshot: StateSnapshot,
+  ): { result: SettleResult; state: StateSnapshot } => {
+    let current = snapshot
+    let probe = settle(clockLevel, current, false)
+    for (let iteration = 0; iteration < 8 && probe.converged; iteration += 1) {
+      const next = asyncState(current, probe)
+      if (sameState(next, current)) {
+        const result = settle(clockLevel, current, true)
+        return { result, state: current }
+      }
+      current = next
+      probe = settle(clockLevel, current, false)
+    }
+    const result = settle(clockLevel, current, true)
+    return { result: { ...result, converged: false }, state: current }
+  }
 
   for (let cycle = 1; cycle <= cycles; cycle += 1) {
     // Phase one: clock low. The data inputs already reflect this settle.
-    const low = settle('0', state)
+    const lowPhase = settleWithAsync('0', state)
+    const low = lowPhase.result
+    state = lowPhase.state
+    recordUnpowered(low.levels)
     // The clock is raised with the old state; this tells us which clock pins
     // actually see a rising edge (a clock pin tied high or driven through a
     // gate may not move at all).
-    const edge = settle('1', state)
+    const edgePhase = settleWithAsync('1', state)
+    const edge = edgePhase.result
+    state = edgePhase.state
+    recordUnpowered(edge.levels)
     if (!low.converged || !edge.converged) settled = false
 
     // The edge itself: one state update per cycle, computed from the settled
@@ -388,6 +503,10 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
     const nextFlops: FlipFlopState = new Map(state.flops)
     const nextMachines = new Map(state.machines)
     for (const entry of clockedParts) {
+      const powered = entry.model.power
+        ? isPowered(entry.ref, entry.model.power, low.levels) &&
+          isPowered(entry.ref, entry.model.power, edge.levels)
+        : true
       if (entry.model.kind === 'flipflops') {
         entry.model.units.forEach((unit, unitIndex) => {
           const key = stateKey(entry.ref, unitIndex)
@@ -397,7 +516,13 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
           const clockLow = readPin(low.levels, entry.ref, unit.clock)
           const clockHigh = readPin(edge.levels, entry.ref, unit.clock)
           let nextQ: LogicLevel
-          if (clear === '0' && preset === '0') {
+          if (!powered) {
+            nextQ = 'X'
+          } else if (!low.converged) {
+            // An unsettled phase is not a valid edge sample. Keep the state
+            // unchanged so a startup transient cannot latch X or clear it.
+            nextQ = current
+          } else if (clear === '0' && preset === '0') {
             // The silicon forbids both asynchronous inputs active at once; the
             // model reports it and leaves the outputs undetermined.
             nextQ = 'X'
@@ -412,6 +537,10 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
             nextQ = '1'
           } else if (clear === 'X' || preset === 'X') {
             nextQ = 'X'
+          } else if (!edge.converged) {
+            // Asynchronous controls above are valid without a clock edge;
+            // only a synchronous data capture needs a settled high phase.
+            nextQ = current
           } else if (clockLow === '0' && clockHigh === '1') {
             nextQ = latchLevel(readPin(low.levels, entry.ref, unit.data))
           } else {
@@ -421,6 +550,16 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
         })
       } else {
         const current = state.machines.get(entry.ref) ?? entry.model.initial
+        if (!powered) {
+          const unknown: Record<string, LogicLevel> = {}
+          for (const key of Object.keys(entry.model.initial)) unknown[key] = 'X'
+          nextMachines.set(entry.ref, unknown)
+          continue
+        }
+        if (!low.converged) {
+          nextMachines.set(entry.ref, current)
+          continue
+        }
         const context: StateMachineContext = {
           low: (pin) => readPin(low.levels, entry.ref, pin),
           high: (pin) => readPin(edge.levels, entry.ref, pin),
@@ -435,7 +574,10 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
 
     // Phase two: clock high with the new state held fixed. This is what the
     // cycle samples.
-    const high = settle('1', nextState)
+    const highPhase = settleWithAsync('1', nextState)
+    const high = highPhase.result
+    const settledState = highPhase.state
+    recordUnpowered(high.levels)
     if (!high.converged) settled = false
     collectContention(low)
     collectContention(edge)
@@ -450,7 +592,7 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
         level: high.levels[index] ?? 'Z',
       })),
     })
-    state = nextState
+    state = settledState
   }
 
   const describePin = (ref: string, pin: string, levels: readonly LogicLevel[]): string => {
@@ -459,37 +601,21 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
     return `net ${nets[netIndex].name} (${readPin(levels, ref, pin)})`
   }
 
-  // An IC that is not on its rails cannot produce meaningful output levels.
-  for (const entry of modeled) {
-    const power = entry.model.power
-    if (!power) continue
-    if (isPowered(entry.ref, power, finalLevels)) continue
+  // An IC that was off in any settle phase cannot produce meaningful output
+  // levels. Keep one diagnostic per ref, even if a later phase recovers power.
+  for (const [ref, observed] of unpowered) {
     diagnostics.push({
       code: 'unpowered-part',
-      message: `${entry.ref} is not powered: VCC pin ${power.vcc} is on ${describePin(
-        entry.ref,
-        power.vcc,
-        finalLevels,
-      )}, GND pin ${power.gnd} is on ${describePin(entry.ref, power.gnd, finalLevels)}; its outputs are X`,
-      ref: entry.ref,
-    })
-  }
-  for (const entry of clockedParts) {
-    const power = entry.model.power
-    if (!power) continue
-    if (isPowered(entry.ref, power, finalLevels)) continue
-    diagnostics.push({
-      code: 'unpowered-part',
-      message: `${entry.ref} is not powered: VCC pin ${power.vcc} is on ${describePin(
-        entry.ref,
-        power.vcc,
-        finalLevels,
-      )}, GND pin ${power.gnd} is on ${describePin(
-        entry.ref,
-        power.gnd,
-        finalLevels,
+      message: `${ref} is not powered: VCC pin ${observed.power.vcc} is on ${describePin(
+        ref,
+        observed.power.vcc,
+        observed.levels,
+      )}, GND pin ${observed.power.gnd} is on ${describePin(
+        ref,
+        observed.power.gnd,
+        observed.levels,
       )}; its outputs are X`,
-      ref: entry.ref,
+      ref,
     })
   }
 

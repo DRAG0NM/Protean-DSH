@@ -292,7 +292,16 @@ export function checkPcb(pcb: PcbDesign, rules: Partial<PcbRules> = {}): PcbChec
       if (sameKnownNet(first, second)) continue
       const gap = trackCopperGap(first, second)
       if (gap <= 0) {
-        if (isSharedEndpointJoint(first, second)) continue
+        // A joint is only a route corner when neither track claims a net, as
+        // in an anonymous sketch. Two different nets or one declared net plus
+        // one unknown cannot be proven to be one node, so they short instead.
+        if (
+          first.net === undefined &&
+          second.net === undefined &&
+          isSharedEndpointJoint(first, second)
+        ) {
+          continue
+        }
         issues.push({
           rule: 'track-short',
           severity: 'error',

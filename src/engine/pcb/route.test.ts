@@ -541,3 +541,135 @@ test('routeAllPcb retries failed edges first and completes a board one greedy pa
   assert.equal(checkPcb(result.pcb).summary.errors, 0)
 })
 
+test('a short route is not refused when the whole lattice is larger than maxNodes', () => {
+  // 40 non-blocking pads add x/y feature lines, and the full 101 x 81 lattice
+  // is far larger than the budget; only the few nodes on the short run matter.
+  const obstacles = Array.from({ length: 40 }, (_, index) =>
+    padAt(`G${index}`, { x: 100 + (index % 10) * 80, y: 500 + Math.floor(index / 10) * 60 }, 'GND'),
+  )
+  const board = pcb({
+    footprints: [
+      padAt('J1', { x: 100, y: 100 }, 'OUT'),
+      padAt('J2', { x: 160, y: 100 }, 'OUT'),
+      ...obstacles,
+    ],
+  })
+  const result = route(board, { maxNodes: 64 })
+  assert.equal(result.failed, false)
+  assert.equal(result.tracks.length, 1)
+  assert.deepEqual(result.tracks[0]?.a, { x: 100, y: 100 })
+  assert.deepEqual(result.tracks[0]?.b, { x: 160, y: 100 })
+})
+
+test('a search that really exceeds maxNodes still fails cleanly as unreachable', () => {
+  const board = pcb({
+    footprints: [padAt('J1', { x: 100, y: 100 }, 'OUT'), padAt('J2', { x: 900, y: 700 }, 'OUT')],
+  })
+  const before = serializePcb(board)
+  const result = route(board, { maxNodes: 8 })
+  assert.equal(result.failed, true)
+  assert.equal(result.reason, 'unreachable')
+  assert.deepEqual(result.tracks, [])
+  assert.equal(serializePcb(result.pcb), before)
+})
+
+test('cross-layer SMD routing keeps the via off both terminal pads in every direction', () => {
+  for (const [fromLayer, toLayer] of [['top', 'bottom'], ['bottom', 'top']] as const) {
+    for (const net of ['OUT', undefined] as const) {
+      const board = pcb({
+        footprints: [
+          padAt('J1', { x: 100, y: 100 }, net, fromLayer),
+          padAt('J2', { x: 400, y: 100 }, net, toLayer),
+        ],
+      })
+      const result = routePcbConnection(
+        board,
+        { ref: 'J1', pad: '1' },
+        { ref: 'J2', pad: '1' },
+        { allowVias: true },
+      )
+      const label = `${fromLayer}->${toLayer} ${net ?? 'no net'}`
+      assert.equal(result.failed, false, label)
+      assert.equal(result.vias.length, 1, label)
+      const via = result.vias[0]
+      assert.ok(via, label)
+      for (const terminal of [{ x: 100, y: 100 }, { x: 400, y: 100 }]) {
+        // The SMD pads are 30 ticks square; the router must keep the 6-tick via
+        // at least its 3-tick radius plus 2 ticks of clearance away.
+        const gap = Math.max(Math.abs(via.at.x - terminal.x), Math.abs(via.at.y - terminal.y)) - 15
+        assert.ok(gap >= 5, `${label}: via at ${via.at.x},${via.at.y} is only ${gap} ticks outside the pad`)
+      }
+      if (net === undefined) assert.equal('net' in via, false, label)
+      else assert.equal(via.net, net, label)
+      assert.deepEqual(result.tracks.map((track) => track.layer).sort(), [fromLayer, toLayer].sort(), label)
+      assert.equal(checkPcb(result.pcb).summary.errors, 0, label)
+    }
+  }
+})
+
+test('an existing legal same-net via is reused from both layer directions', () => {
+  const via = { at: { x: 250, y: 100 }, drill: 3, pad: 6, from: 'top' as const, to: 'bottom' as const, net: 'OUT' }
+  for (const [fromLayer, toLayer] of [['top', 'bottom'], ['bottom', 'top']] as const) {
+    const board = pcb({
+      footprints: [
+        padAt('J1', { x: 100, y: 100 }, 'OUT', fromLayer),
+        padAt('J2', { x: 400, y: 100 }, 'OUT', toLayer),
+      ],
+      vias: [{ ...via }],
+    })
+    const result = routePcbConnection(
+      board,
+      { ref: 'J1', pad: '1' },
+      { ref: 'J2', pad: '1' },
+      { allowVias: true },
+    )
+    assert.equal(result.failed, false, `${fromLayer}->${toLayer}`)
+    assert.equal(result.vias.length, 0, 'the existing via already joins the two layers')
+    assert.equal(result.pcb.vias.length, 1)
+    assert.deepEqual(result.pcb.vias[0], via)
+    assert.equal(result.tracks.length, 2)
+    assert.deepEqual(result.tracks.map((track) => track.layer).sort(), ['bottom', 'top'])
+    assert.equal(checkPcb(result.pcb).summary.errors, 0)
+  }
+})
+
+test('routeAllPcb prefers a cheaper candidate after several failed edges', () => {
+  // The first pass leaves five edges unrouted. Retrying them first keeps the
+  // same five routed but costs 1506 ticks; the globally sorted candidate costs
+  // 1446, so the router must compare candidates instead of taking the first.
+  const board = pcb({
+    board: { width: 400, height: 400 },
+    footprints: [
+      padAt('J1', { x: 70, y: 90 }, 'AAA'),
+      padAt('J2', { x: 250, y: 160 }, 'AAA'),
+      padAt('J3', { x: 360, y: 30 }, 'AAA'),
+      padAt('J4', { x: 140, y: 300 }, 'AAA'),
+      padAt('J5', { x: 30, y: 110 }, 'MMM'),
+      padAt('J6', { x: 180, y: 40 }, 'MMM'),
+      padAt('J7', { x: 130, y: 290 }, 'QQQ'),
+      padAt('J8', { x: 90, y: 170 }, 'QQQ'),
+      padAt('J9', { x: 70, y: 350 }, 'QQQ'),
+      padAt('J10', { x: 130, y: 250 }, 'QQQ'),
+      padAt('J11', { x: 160, y: 130 }, 'ZZZ'),
+      padAt('J12', { x: 330, y: 60 }, 'ZZZ'),
+      padAt('J13', { x: 160, y: 190 }, 'ZZZ'),
+      padAt('J14', { x: 190, y: 320 }, 'ZZZ'),
+    ],
+    tracks: [{ id: 'w1', layer: 'top', a: { x: 0, y: 220 }, b: { x: 400, y: 220 }, width: 10, net: 'GND' }],
+  })
+  const totalCost = (design: PcbDesign): number =>
+    design.tracks.reduce(
+      (sum, track) => sum + Math.abs(track.a.x - track.b.x) + Math.abs(track.a.y - track.b.y),
+      0,
+    ) + design.vias.length * 250
+
+  const first = routeAllPcb(board)
+  const second = routeAllPcb(board)
+  assert.equal(first.routed, 5)
+  assert.equal(first.failed.length, 5)
+  assert.ok(totalCost(first.pcb) < 1506, `candidate cost ${totalCost(first.pcb)} did not beat the failed-first retry`)
+  assert.equal(checkPcb(first.pcb).summary.errors, 0)
+  assert.equal(serializePcb(first.pcb), serializePcb(second.pcb))
+  assert.deepEqual(first.tracks, second.tracks)
+})
+

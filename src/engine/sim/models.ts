@@ -350,6 +350,7 @@ export interface StateMachinePartModel {
     state: MachineState,
     readPin: (pin: string) => LogicLevel,
     powered: boolean,
+    realtimeAsync?: boolean,
   ): Record<string, LogicLevel>
 }
 
@@ -447,7 +448,7 @@ const COUNTER_161: StateMachinePartModel = {
     // An undecided enable could have counted or held, so the count is unknown.
     return unknownCount()
   },
-  evaluate(state, readPin, powered) {
+  evaluate(state, readPin, powered, realtimeAsync = true) {
     if (!powered) {
       return {
         '15': 'X',
@@ -457,7 +458,9 @@ const COUNTER_161: StateMachinePartModel = {
         '11': 'X',
       }
     }
-    const bits = visibleCount(state, readPin('1'))
+    const bits = realtimeAsync
+      ? visibleCount(state, readPin('1'))
+      : levelsFromState(state, COUNTER_KEYS)
     return {
       '15': rippleCarry(bits, readPin('10')),
       '14': bits[0] ?? 'X',
@@ -519,10 +522,12 @@ const SHIFT_REGISTER_595: StateMachinePartModel = {
     }
 
     let latch = outputLatchState(state)
+    // ~SRCLR clears only the shift stages; it does not block RCLK from
+    // latching the already-cleared stages into the output register.
     if (context.rising('12')) latch = [...shift]
     return shiftState(shift, latch)
   },
-  evaluate(state, readPin, powered) {
+  evaluate(state, readPin, powered, realtimeAsync = true) {
     if (!powered) {
       return {
         '15': 'X',
@@ -547,7 +552,13 @@ const SHIFT_REGISTER_595: StateMachinePartModel = {
     })
     // QH' is the shift register's last stage and ignores ~OE.
     const clear = readPin('10')
-    outputs['9'] = clear === '0' ? '0' : clear === 'X' ? 'X' : (state['s7'] ?? '0')
+    outputs['9'] = !realtimeAsync
+      ? (state['s7'] ?? '0')
+      : clear === '0'
+        ? '0'
+        : clear === 'X'
+          ? 'X'
+          : (state['s7'] ?? '0')
     return outputs
   },
 }
