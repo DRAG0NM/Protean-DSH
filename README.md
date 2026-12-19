@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.10.1" src="https://img.shields.io/badge/version-0.10.1-3f8f63?style=flat-square&labelColor=09130f">
-  <img alt="DeepSeek Harness 0.2.2-rc.5" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-173127?style=flat-square&labelColor=09130f">
+  <img alt="version 0.11.0" src="https://img.shields.io/badge/version-0.11.0-3f8f63?style=flat-square&labelColor=09130f">
+  <img alt="DeepSeek Harness 0.2.2-rc.5 | 0.3.0-rc.4" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5%20%7C%200.3.0--rc.4-173127?style=flat-square&labelColor=09130f">
   <img alt="node 22.19 or newer" src="https://img.shields.io/badge/node-%E2%89%A522.19-173127?style=flat-square&labelColor=09130f">
   <img alt="42 tools" src="https://img.shields.io/badge/42-tools-a2843f?style=flat-square&labelColor=09130f">
   <img alt="license MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
@@ -18,7 +18,7 @@
 
 An agent can read a datasheet, but it cannot drive a GUI schematic editor. Conventional EDA tools lock circuits behind pixels and binary project files, leaving an agent unable to inspect connectivity, diff a revision, or prove that a netlist matches the drawing.
 
-**Protean turns the entire circuit into canonical, diffable JSON** — integer ticks, a symbol library, wires, junctions, and labels. From that single source of truth, **42 deterministic tools** derive the netlist, ERC, engineering review, BOM, four-valued and clocked simulation, a two-layer PCB with through-hole routing, and OrCAD EDIF 2.0.0 plus ADI scripts verified in Proteus 9 — backed by **416 unit tests**, **52 end-to-end smoke checks**, and **6 runnable circuit examples**.
+**Protean turns the entire circuit into canonical, diffable JSON** — integer ticks, a symbol library, wires, junctions, and labels. From that single source of truth, **42 deterministic tools** derive the netlist, ERC, engineering review, BOM, four-valued and clocked simulation, a two-layer PCB with through-hole routing, and OrCAD EDIF 2.0.0 plus ADI scripts verified in Proteus 9 — backed by **446 unit tests**, **52 end-to-end smoke checks**, and **6 runnable circuit examples**.
 
 ## Features
 
@@ -60,7 +60,7 @@ The GitHub repository is `Protean-DSH`; the npm package name is `@drag0nm/protea
 
 Restart the profile (`dsh web`, or the Desktop app) so the Host loads the built plugin. All `protean_*` tools appear in the next session.
 
-Because the package declares `dsh.bundle.patch`, `dsh plugin add` treats it as a bundle. `@deepseek-ai/cordis` and `@deepseek-ai/dsh-tools` stay in `peerDependencies` by design so a second physical copy never shadows the running Harness registry.
+Because the package declares `dsh.bundle.patch`, `dsh plugin add` treats it as a bundle. It supports DeepSeek Harness `0.2.2-rc.5` and `0.3.0-rc.4` (declaring `host: 'independent'` for multi-host `0.3.0` sessions), and DSH `0.3.0-rc.4` itself requires Node `^24.22.3 || >=26.13.1`. `@deepseek-ai/cordis` and `@deepseek-ai/dsh-tools` stay in `peerDependencies` by design so a second physical copy never shadows the running Harness registry.
 
 ## Tools
 
@@ -257,7 +257,7 @@ Verified on Node 24; compiled `dist` output is plain JavaScript targeting Node 2
 npm ci
 npm run build         # tsc: src/*.ts -> dist/*.js with rewritten .js imports
 npm run typecheck
-npm test              # 416 unit tests run directly from TypeScript
+npm test              # 446 unit tests run directly from TypeScript
 npm run verify        # 52 end-to-end checks over dist, including MCP
 npm run verify:design # all six example testbenches
 npm run verify:edif   # all six EDIF/ADI exports against the engine

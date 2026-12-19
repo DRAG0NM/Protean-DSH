@@ -564,6 +564,7 @@ export function simulateClocked(design: Design, options: ClockedOptions = {}): C
           low: (pin) => readPin(low.levels, entry.ref, pin),
           high: (pin) => readPin(edge.levels, entry.ref, pin),
           rising: (pin) =>
+            edge.converged &&
             readPin(low.levels, entry.ref, pin) === '0' &&
             readPin(edge.levels, entry.ref, pin) === '1',
         }

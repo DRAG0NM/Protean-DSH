@@ -56,6 +56,30 @@ test('a fresh pcb validates', () => {
   })
 })
 
+test('PCB dimensions and drill sizes cannot round to zero', () => {
+  const document = (size: number): PcbDesign => pcb({
+    board: { width: size, height: size },
+    footprints: [{
+      ref: 'U1', at: { x: 0, y: 0 },
+      pads: [{
+        id: '1', at: { x: 0, y: 0 }, size: { w: size, h: size },
+        layer: 'top', shape: 'circle', throughHole: true, drill: size,
+      }],
+    }],
+    tracks: [track('t1', { x: 0, y: 0 }, { x: 1, y: 0 }, size)],
+    vias: [via({ x: 0, y: 0 }, size, size)],
+  })
+  const invalid = document(0.1)
+  assert.deepEqual(validatePcb(invalid).problems.map((problem) => problem.path), [
+    'board.width', 'board.height',
+    'footprints[0].pads[0].size.w', 'footprints[0].pads[0].size.h', 'footprints[0].pads[0].drill',
+    'tracks[0].width', 'vias[0].drill', 'vias[0].pad',
+  ])
+  assert.throws(() => createPcb({ board: { height: 0.1 } }), /board\.height/)
+  assert.throws(() => parsePcb(JSON.stringify(invalid)), /vias\[0\]\.drill/)
+  assert.deepEqual(canonicalizePcb(document(0.5)), document(1))
+})
+
 test('validation reports the path of every problem', () => {
   const result = validatePcb({
     version: 2,

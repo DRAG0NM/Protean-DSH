@@ -31,7 +31,7 @@ async function buildDividerPcb(
 
 test('the catalogue is complete and prefixed', () => {
   const specs = createToolSpecs()
-  assert.ok(specs.length >= 42, `expected at least 42 tools, got ${specs.length}`)
+  assert.equal(specs.length, 42)
   for (const spec of specs) {
     assert.match(spec.name, /^protean_[a-z_]+$/)
     assert.ok(spec.description.length > 20, `${spec.name} needs a real description`)
@@ -58,6 +58,33 @@ test('the library lists the built-in symbols', async () => {
   const text = await run('protean_library')
   assert.match(text, /NE555/)
   assert.match(text, /R\s+Resistor/)
+  assert.match(text, /R\s+Resistor\s+2 pin\(s\)/)
+  assert.doesNotMatch(text, /passive/)
+})
+
+test('the library describes a requested symbol and its local pins', async () => {
+  const run = harness()
+  assert.equal(
+    await run('protean_library', { symbol: 'R' }),
+    'Symbol R (Resistor) pins:\n1 1 passive 0,-20\n2 2 passive 0,20',
+  )
+  await assert.rejects(() => run('protean_library', { symbol: 'missing-symbol' }), /missing-symbol/)
+})
+
+test('new rejects non-numeric and non-positive normalized sheet sizes', async () => {
+  const run = harness()
+  for (const key of ['width', 'height']) {
+    for (const value of [null, false, '', '100', Infinity]) {
+      await assert.rejects(() => run('protean_new', { [key]: value }), new RegExp(`${key} argument`))
+    }
+    for (const value of [-1, 0, 0.1]) {
+      await assert.rejects(() => run('protean_new', { [key]: value }), new RegExp(`sheet\\.${key}`))
+    }
+  }
+  await run('protean_new', { width: 0.5, height: 2.5 })
+  assert.deepEqual(JSON.parse(await run('protean_export')).sheet, { width: 1, height: 3 })
+  await assert.rejects(() => run('protean_pcb_from_design', { width: 0.1 }), /board\.width/)
+  await assert.rejects(() => run('protean_pcb_from_design', { height: 0 }), /board\.height/)
 })
 
 test('a divider can be built, checked and reported through the tools', async () => {
@@ -109,6 +136,24 @@ test('undo and redo walk the history', async () => {
   assert.match(await run('protean_status'), /0 part/)
   assert.match(await run('protean_redo'), /Redone/)
   assert.match(await run('protean_status'), /1 part/)
+})
+
+test('redundant connections and part updates preserve the redo tail', async () => {
+  const run = harness()
+  await run('protean_new')
+  await run('protean_add_part', { symbol: 'R', ref: 'R1', x: 100, y: 100, value: '10k' })
+  await run('protean_add_part', { symbol: 'R', ref: 'R2', x: 200, y: 100 })
+  const pins = { fromRef: 'R1', fromPin: '1', toRef: 'R2', toPin: '1' }
+  await run('protean_connect', pins)
+  await run('protean_update_part', { ref: 'R1', value: '22k' })
+  const updated = await run('protean_export')
+  await run('protean_undo')
+  const beforeNoOps = await run('protean_export')
+  assert.match(await run('protean_connect', pins), /already share a net/)
+  await run('protean_update_part', { ref: 'R1', x: 100.1, rotation: 0, mirror: 'none', value: '10k' })
+  assert.equal(await run('protean_export'), beforeNoOps)
+  assert.match(await run('protean_redo'), /Redone/)
+  assert.equal(await run('protean_export'), updated)
 })
 
 test('editing before opening a design explains what to do', async () => {

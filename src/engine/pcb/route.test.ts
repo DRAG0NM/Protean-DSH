@@ -58,6 +58,19 @@ const twoPads = (): PcbDesign =>
     footprints: [padAt('J1', { x: 100, y: 100 }, 'OUT'), padAt('J2', { x: 400, y: 100 }, 'OUT')],
   })
 
+test('a route can touch the board edge with its copper but cannot cross it', () => {
+  const board = pcb({
+    footprints: [padAt('J1', { x: 100, y: 15 }, 'OUT'), padAt('J2', { x: 400, y: 15 }, 'OUT')],
+  })
+  const fits = route(board, { width: 30 })
+  assert.equal(fits.failed, false)
+  assert.equal(fits.tracks.length, 1)
+  assert.equal(checkPcb(fits.pcb).summary.errors, 0)
+  const crosses = route(board, { width: 31 })
+  assert.equal(crosses.reason, 'unreachable')
+  assert.deepEqual(crosses.tracks, [])
+})
+
 test('a straight run produces one track carrying the net', () => {
   const board = twoPads()
   const before = serializePcb(board)
@@ -237,7 +250,7 @@ test('routing the same request twice is deterministic', () => {
 })
 
 /** A wall of another net that spans the whole board on the top layer. */
-const WALL = { id: 'w1', layer: 'top', a: { x: 250, y: 0 }, b: { x: 250, y: 800 }, width: 10, net: 'GND' } as const
+const WALL = { id: 'w1', layer: 'top', a: { x: 250, y: 5 }, b: { x: 250, y: 795 }, width: 10, net: 'GND' } as const
 
 test('allowVias drops to the other layer through vias and clears the wall', () => {
   const board = pcb({
@@ -634,16 +647,15 @@ test('an existing legal same-net via is reused from both layer directions', () =
 })
 
 test('routeAllPcb prefers a cheaper candidate after several failed edges', () => {
-  // The first pass leaves five edges unrouted. Retrying them first keeps the
-  // same five routed but costs 1506 ticks; the globally sorted candidate costs
-  // 1446, so the router must compare candidates instead of taking the first.
+  // The first pass leaves three edges unrouted. Retrying them first still costs
+  // 1666 ticks including the wall; the globally sorted candidate costs 1606.
   const board = pcb({
     board: { width: 400, height: 400 },
     footprints: [
       padAt('J1', { x: 70, y: 90 }, 'AAA'),
       padAt('J2', { x: 250, y: 160 }, 'AAA'),
-      padAt('J3', { x: 360, y: 30 }, 'AAA'),
-      padAt('J4', { x: 140, y: 300 }, 'AAA'),
+      padAt('J3', { x: 370, y: 30 }, 'AAA'),
+      padAt('J4', { x: 140, y: 322 }, 'AAA'),
       padAt('J5', { x: 30, y: 110 }, 'MMM'),
       padAt('J6', { x: 180, y: 40 }, 'MMM'),
       padAt('J7', { x: 130, y: 290 }, 'QQQ'),
@@ -655,7 +667,7 @@ test('routeAllPcb prefers a cheaper candidate after several failed edges', () =>
       padAt('J13', { x: 160, y: 190 }, 'ZZZ'),
       padAt('J14', { x: 190, y: 320 }, 'ZZZ'),
     ],
-    tracks: [{ id: 'w1', layer: 'top', a: { x: 0, y: 220 }, b: { x: 400, y: 220 }, width: 10, net: 'GND' }],
+    tracks: [{ id: 'w1', layer: 'top', a: { x: 5, y: 220 }, b: { x: 395, y: 220 }, width: 10, net: 'GND' }],
   })
   const totalCost = (design: PcbDesign): number =>
     design.tracks.reduce(
@@ -665,9 +677,9 @@ test('routeAllPcb prefers a cheaper candidate after several failed edges', () =>
 
   const first = routeAllPcb(board)
   const second = routeAllPcb(board)
-  assert.equal(first.routed, 5)
-  assert.equal(first.failed.length, 5)
-  assert.ok(totalCost(first.pcb) < 1506, `candidate cost ${totalCost(first.pcb)} did not beat the failed-first retry`)
+  assert.equal(first.routed, 7)
+  assert.equal(first.failed.length, 3)
+  assert.ok(totalCost(first.pcb) < 1666, `candidate cost ${totalCost(first.pcb)} did not beat the failed-first retry`)
   assert.equal(checkPcb(first.pcb).summary.errors, 0)
   assert.equal(serializePcb(first.pcb), serializePcb(second.pcb))
   assert.deepEqual(first.tracks, second.tracks)

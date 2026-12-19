@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <img alt="版本 0.10.1" src="https://img.shields.io/badge/version-0.10.1-3f8f63?style=flat-square&labelColor=09130f">
-  <img alt="DeepSeek Harness 0.2.2-rc.5" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-173127?style=flat-square&labelColor=09130f">
+  <img alt="版本 0.11.0" src="https://img.shields.io/badge/version-0.11.0-3f8f63?style=flat-square&labelColor=09130f">
+  <img alt="DeepSeek Harness 0.2.2-rc.5 | 0.3.0-rc.4" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5%20%7C%200.3.0--rc.4-173127?style=flat-square&labelColor=09130f">
   <img alt="node 22.19 以上" src="https://img.shields.io/badge/node-%E2%89%A522.19-173127?style=flat-square&labelColor=09130f">
   <img alt="42 個工具" src="https://img.shields.io/badge/42-tools-a2843f?style=flat-square&labelColor=09130f">
   <img alt="授權 MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
@@ -18,7 +18,7 @@
 
 Agent 讀得懂晶片手冊，卻操作不了圖形化的原理圖編輯器。傳統 EDA 把電路鎖在像素與二進位專案檔裡，Agent 既無法檢查連通性、無法對修訂做 diff，也無法證明網表與圖面一致。
 
-**Protean 把整張電路變成可正規化、可 diff 的 JSON**——整數刻度、符號庫、導線、匯接點與標籤全部落成純資料。從這一份單一資料來源，**42 個確定性工具**推導出網表、ERC、工程複核、BOM、四值與時脈模擬、帶通孔佈線的雙層 PCB，以及經 Proteus 9 實機驗證的 OrCAD EDIF 2.0.0 與 ADI 腳本；背後有 **416 項單元測試**、**52 項端到端冒煙檢查**與 **6 套可執行電路示例**。
+**Protean 把整張電路變成可正規化、可 diff 的 JSON**——整數刻度、符號庫、導線、匯接點與標籤全部落成純資料。從這一份單一資料來源，**42 個確定性工具**推導出網表、ERC、工程複核、BOM、四值與時脈模擬、帶通孔佈線的雙層 PCB，以及經 Proteus 9 實機驗證的 OrCAD EDIF 2.0.0 與 ADI 腳本；背後有 **446 項單元測試**、**52 項端到端冒煙檢查**與 **6 套可執行電路示例**。
 
 ## 核心功能
 
@@ -60,7 +60,7 @@ GitHub 儲存庫名為 `Protean-DSH`，npm 套件名為 `@drag0nm/protean`。
 
 重新啟動 profile（`dsh web` 或桌面端應用程式），讓 Host 載入建置好的外掛；下一個工作階段就會出現全部 `protean_*` 工具。
 
-套件宣告了 `dsh.bundle.patch`，因此 `dsh plugin add` 會將它視為組合包。`@deepseek-ai/cordis` 與 `@deepseek-ai/dsh-tools` 刻意留在 `peerDependencies`，確保第二份實體副本不會遮蔽執行中的 Harness 註冊表。
+套件宣告了 `dsh.bundle.patch`，因此 `dsh plugin add` 會將它視為組合包。同時相容 DeepSeek Harness `0.2.2-rc.5` 與 `0.3.0-rc.4`（工具已宣告 `host: 'independent'` 以適配 `0.3.0` 跨主機呼叫；`0.3.0-rc.4` 宿主本身要求 Node `^24.22.3 || >=26.13.1`）。`@deepseek-ai/cordis` 與 `@deepseek-ai/dsh-tools` 刻意留在 `peerDependencies`，確保第二份實體副本不會遮蔽執行中的 Harness 註冊表。
 
 ## 工具
 
@@ -257,7 +257,7 @@ node scripts/export-edif.js examples/majority/design.json examples/majority/desi
 npm ci
 npm run build         # tsc: src/*.ts -> dist/*.js 並改寫 .js 匯入
 npm run typecheck
-npm test              # 以 TypeScript 直接執行 416 項單元測試
+npm test              # 以 TypeScript 直接執行 446 項單元測試
 npm run verify        # 針對 dist 的 52 項端到端檢查（含 MCP）
 npm run verify:design # 全部六套示例測試台
 npm run verify:edif   # 全部六套 EDIF/ADI 匯出對照引擎

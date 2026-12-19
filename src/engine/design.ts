@@ -84,9 +84,16 @@ export interface DesignProblem {
 
 /** Create an empty design. */
 export function createDesign(options: { sheet?: Partial<Sheet> } = {}): Design {
+  const sheet = { ...DEFAULT_SHEET, ...(options.sheet ?? {}) }
+  for (const key of ['width', 'height'] as const) {
+    if (typeof sheet[key] !== 'number' || !Number.isFinite(sheet[key]) || Math.round(sheet[key]) <= 0) {
+      throw new DesignError(`sheet.${key} must be a positive number of ticks after rounding`)
+    }
+    sheet[key] = Math.round(sheet[key])
+  }
   return {
     version: DESIGN_VERSION,
-    sheet: { ...DEFAULT_SHEET, ...(options.sheet ?? {}) },
+    sheet,
     parts: [],
     wires: [],
     junctions: [],
@@ -200,7 +207,7 @@ export function validateDesign(input: unknown): { ok: boolean; problems: DesignP
   } else {
     for (const key of ['width', 'height'] as const) {
       const value = design.sheet[key]
-      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+      if (typeof value !== 'number' || !Number.isFinite(value) || Math.round(value) <= 0) {
         report(`sheet.${key}`, 'must be a positive number of ticks')
       }
     }
@@ -353,7 +360,7 @@ export function canonicalize(design: Design): Design {
     .sort(
       (a, b) => a.at.y - b.at.y || a.at.x - b.at.x || (a.net < b.net ? -1 : a.net > b.net ? 1 : 0),
     )
-  return copy
+  return assertDesign(copy)
 }
 
 /**

@@ -1,6 +1,6 @@
 {
   "name": "@drag0nm/protean",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "description": "Circuit design as data: a schematic, netlist and ERC engine that gives DeepSeek Harness agents a native EDA workflow.",
   "license": "MIT",
   "author": "DRAG0NM",
@@ -76,7 +76,7 @@
   },
   "engines": {
     "node": ">=22.19.0",
-    "dsh": ">=0.2.2-rc.5 <0.3.0"
+    "dsh": "0.2.2-rc.5 || 0.3.0-rc.4"
   },
   "dsh": {
     "bundle": {
@@ -84,8 +84,8 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
+    "@deepseek-ai/cordis": "~4.1.0 || ~4.2.1",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5 || 0.3.0-rc.4"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

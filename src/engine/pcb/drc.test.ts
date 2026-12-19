@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import {
   checkPcb,
+  rotateFootprint,
   DEFAULT_PCB_RULES,
   PCB_RULE_CATALOG,
   type PcbDesign,
@@ -70,6 +71,61 @@ test('a track between two vias passes', () => {
   assert.equal(result.ok, true)
 })
 
+test('pad pair checks cover each shape combination, including exact tangency and clearance', () => {
+  for (const [first, second] of [['circle', 'circle'], ['circle', 'rect'], ['rect', 'rect']] as const) {
+    const check = (dx: number) => checkPcb(pcb({
+      footprints: [{
+        ref: 'U1', at: { x: 50, y: 50 },
+        pads: [
+          pad('1', { x: 0, y: 0 }, { w: 20, h: 20 }, 'top', first, 'VCC'),
+          pad('2', { x: dx, y: 0 }, { w: 20, h: 20 }, 'top', second, 'GND'),
+        ],
+      }],
+    }), RULES)
+    for (const dx of [19, 20]) assert.equal(findings(check(dx), 'pad-short').length, 1)
+    assert.equal(findings(check(27), 'pad-clearance').length, 1)
+    assert.equal(check(28).summary.errors, 0)
+  }
+})
+
+test('pad pairs respect layers, through holes, and only exempt the same known net', () => {
+  const check = (second: PcbPad) => checkPcb(pcb({
+    footprints: [{
+      ref: 'U1', at: { x: 50, y: 50 },
+      pads: [
+        pad('1', { x: 0, y: 0 }, { w: 20, h: 20 }, 'top', 'circle', 'VCC'),
+        second,
+      ],
+    }],
+  }), RULES)
+  const smd = pad('2', { x: 0, y: 0 }, { w: 20, h: 20 }, 'bottom', 'rect', 'GND')
+  assert.equal(check(smd).summary.errors, 0)
+  const hole = { ...smd, throughHole: true, drill: 12 }
+  assert.equal(findings(check(hole), 'pad-short').length, 1)
+  assert.equal(check({ ...hole, net: 'VCC' }).summary.errors, 0)
+  const { net: _net, ...unknown } = hole
+  assert.equal(findings(check(unknown), 'pad-short').length, 1)
+})
+
+test('track, via and rotated pad extents may touch the outline but cannot cross it', () => {
+  const board = pcb({
+    tracks: [
+      track('fits', { x: 5, y: 100 }, { x: 40, y: 100 }),
+      track('outside', { x: 4, y: 200 }, { x: 40, y: 200 }),
+    ],
+    vias: [via({ x: 15, y: 300 }), via({ x: 14, y: 400 })],
+    footprints: [{
+      ref: 'U1', at: { x: 10, y: 500 },
+      pads: [pad('1', { x: 0, y: 0 }, { w: 20, h: 40 })],
+    }],
+  })
+  const original = checkPcb(board, RULES)
+  assert.deepEqual(original.issues.filter((issue) => issue.rule === 'track-off-board').map((issue) => issue.track), ['outside'])
+  assert.deepEqual(original.issues.filter((issue) => issue.rule === 'via-off-board').map((issue) => issue.at), [{ x: 14, y: 400 }])
+  assert.equal(findings(original, 'pad-off-board').length, 0)
+  assert.equal(findings(checkPcb(rotateFootprint(board, 'U1', 90), RULES), 'pad-off-board').length, 1)
+})
+
 test('clearance exactly at the limit passes, one tick less fails', () => {
   const at = (y: number): PcbDesign =>
     pcb({
@@ -134,12 +190,12 @@ test('tracks on opposite layers neither clear nor short each other', () => {
   const design = pcb({
     tracks: [
       track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }),
-      track('T2', { x: 250, y: 0 }, { x: 250, y: 200 }, 10, 'bottom'),
+      track('T2', { x: 250, y: 5 }, { x: 250, y: 200 }, 10, 'bottom'),
     ],
     vias: [
       via({ x: 100, y: 100 }),
       via({ x: 400, y: 100 }),
-      via({ x: 250, y: 0 }),
+      via({ x: 250, y: 5 }, 20, 10),
       via({ x: 250, y: 200 }),
     ],
   })
@@ -220,8 +276,8 @@ test('a track leaving the board outline is reported', () => {
 
   // Ending exactly on the board edge is legal.
   const onEdge = pcb({
-    tracks: [track('T1', { x: 900, y: 100 }, { x: 1000, y: 100 })],
-    vias: [via({ x: 900, y: 100 }), via({ x: 1000, y: 100 })],
+    tracks: [track('T1', { x: 900, y: 100 }, { x: 995, y: 100 })],
+    vias: [via({ x: 900, y: 100 }), via({ x: 995, y: 100 }, 20, 10)],
   })
   assert.equal(findings(checkPcb(onEdge, RULES), 'track-off-board').length, 0)
 })
@@ -410,7 +466,7 @@ test('summary counts the document', () => {
       tracks: [track('T1', { x: 100, y: 100 }, { x: 400, y: 100 })],
       vias: [via({ x: 100, y: 100 }), via({ x: 400, y: 100 })],
       footprints: [
-        { ref: 'U1', at: { x: 0, y: 0 }, pads: [pad('1', { x: 0, y: 0 }, { w: 10, h: 10 })] },
+        { ref: 'U1', at: { x: 5, y: 5 }, pads: [pad('1', { x: 5, y: 5 }, { w: 10, h: 10 })] },
         { ref: 'U2', at: { x: 600, y: 100 }, pads: [] },
       ],
     }),
@@ -468,7 +524,7 @@ test('every reported rule is documented in the catalogue', () => {
     tracks: [
       track('T1', { x: 100, y: 100 }, { x: 400, y: 100 }, 4),
       track('T2', { x: 100, y: 110 }, { x: 400, y: 110 }),
-      track('T3', { x: 250, y: 0 }, { x: 250, y: 200 }),
+      track('T3', { x: 250, y: 5 }, { x: 250, y: 200 }),
       track('T4', { x: 900, y: 300 }, { x: 1200, y: 300 }),
     ],
     vias: [
@@ -486,6 +542,9 @@ test('every reported rule is documented in the catalogue', () => {
             throughHole: true,
             drill: 6,
           }),
+          pad('2', { x: 250, y: 130 }, { w: 10, h: 10 }, 'top', 'rect', 'GND'),
+          pad('3', { x: 263, y: 130 }, { w: 10, h: 10 }, 'top', 'rect', 'SIG'),
+          pad('4', { x: 2, y: 400 }, { w: 10, h: 10 }, 'top', 'rect', 'EDGE'),
         ],
       },
     ],

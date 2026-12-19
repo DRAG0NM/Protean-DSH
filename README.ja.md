@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <img alt="バージョン 0.10.1" src="https://img.shields.io/badge/version-0.10.1-3f8f63?style=flat-square&labelColor=09130f">
-  <img alt="DeepSeek Harness 0.2.2-rc.5" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-173127?style=flat-square&labelColor=09130f">
+  <img alt="バージョン 0.11.0" src="https://img.shields.io/badge/version-0.11.0-3f8f63?style=flat-square&labelColor=09130f">
+  <img alt="DeepSeek Harness 0.2.2-rc.5 | 0.3.0-rc.4" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5%20%7C%200.3.0--rc.4-173127?style=flat-square&labelColor=09130f">
   <img alt="node 22.19 以上" src="https://img.shields.io/badge/node-%E2%89%A522.19-173127?style=flat-square&labelColor=09130f">
   <img alt="42 個のツール" src="https://img.shields.io/badge/42-tools-a2843f?style=flat-square&labelColor=09130f">
   <img alt="ライセンス MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
@@ -18,7 +18,7 @@
 
 エージェントはデータシートを読めても、GUI の回路図エディタを操作することはできません。従来の EDA は回路をピクセルとバイナリのプロジェクトファイルの内側に閉じ込めるため、エージェントは接続性を検査することも、リビジョンを diff することも、ネットリストが図面と一致することを証明することもできません。
 
-**Protean は回路全体を正規化され diff 可能な JSON に変えます**——整数 tick、シンボルライブラリ、配線、ジャンクション、ラベル。この単一の真実の源から、**42 個の決定的なツール**がネットリスト、ERC、エンジニアリングレビュー、BOM、4 値およびクロック同期シミュレーション、スルーホール配線を備えた 2 層 PCB、そして Proteus 9 で検証済みの OrCAD EDIF 2.0.0 と ADI スクリプトを導出します。裏付けは **416 件の単体テスト**、**52 件のエンドツーエンドのスモークチェック**、**6 件の実行可能な回路サンプル**です。
+**Protean は回路全体を正規化され diff 可能な JSON に変えます**——整数 tick、シンボルライブラリ、配線、ジャンクション、ラベル。この単一の真実の源から、**42 個の決定的なツール**がネットリスト、ERC、エンジニアリングレビュー、BOM、4 値およびクロック同期シミュレーション、スルーホール配線を備えた 2 層 PCB、そして Proteus 9 で検証済みの OrCAD EDIF 2.0.0 と ADI スクリプトを導出します。裏付けは **446 件の単体テスト**、**52 件のエンドツーエンドのスモークチェック**、**6 件の実行可能な回路サンプル**です。
 
 ## 主な機能
 
@@ -60,7 +60,7 @@ GitHub リポジトリは `Protean-DSH`、npm パッケージ名は `@drag0nm/pr
 
 プロファイル（`dsh web` またはデスクトップアプリ）を再起動すると、Host がビルド済みのプラグインを読み込みます。次のセッションで全 `protean_*` ツールが現れます。
 
-パッケージは `dsh.bundle.patch` を宣言しているため、`dsh plugin add` はそれをバンドルとして扱います。`@deepseek-ai/cordis` と `@deepseek-ai/dsh-tools` は意図的に `peerDependencies` に置かれ、2 つ目の物理コピーが実行中の Harness レジストリを覆い隠さないようにしています。
+パッケージは `dsh.bundle.patch` を宣言しているため、`dsh plugin add` はそれをバンドルとして扱います。DeepSeek Harness `0.2.2-rc.5` と `0.3.0-rc.4` の両方に対応し（ツールは `host: 'independent'` を宣言して `0.3.0` のクロスホスト呼び出しに対応）、`0.3.0-rc.4` ホスト自体は Node `^24.22.3 || >=26.13.1` を要求します。`@deepseek-ai/cordis` と `@deepseek-ai/dsh-tools` は意図的に `peerDependencies` に置かれ、2 つ目の物理コピーが実行中の Harness レジストリを覆い隠さないようにしています。
 
 ## ツール
 
@@ -257,7 +257,7 @@ Node 24 で検証済みです。コンパイル済みの `dist` は素の JavaSc
 npm ci
 npm run build         # tsc: src/*.ts -> dist/*.js（.js インポートを書き換え）
 npm run typecheck
-npm test              # TypeScript から直接実行する 416 件の単体テスト
+npm test              # TypeScript から直接実行する 446 件の単体テスト
 npm run verify        # MCP を含む dist 上の 52 件のエンドツーエンドチェック
 npm run verify:design # 6 件すべてのサンプルテストベンチ
 npm run verify:edif   # 6 件すべての EDIF/ADI 書き出しをエンジンと照合

@@ -517,6 +517,30 @@ test('74HC161 counts on rising edges and wraps modulo 16', () => {
   assert.equal(levelAt(result, 16, 'RCO'), '0')
 })
 
+test('74HC161 does not count when only the low clock phase settles', () => {
+  let design = counter161Design()
+  design = addPart(design, { symbol: '74HC00', at: { x: 1800, y: 800 }, ref: 'U2' }).design
+  const vcc = addPart(design, { symbol: 'PWR_VCC', at: { x: 2000, y: 300 } })
+  design = vcc.design
+  const gnd = addPart(design, { symbol: 'PWR_GND', at: { x: 1600, y: 1200 } })
+  design = gnd.design
+  design = connect(design, { ref: vcc.ref, pin: '1' }, { ref: 'U2', pin: '14' })
+  design = connect(design, { ref: gnd.ref, pin: '1' }, { ref: 'U2', pin: '7' })
+  // NAND(clock, feedback) settles to 1 with clock low, and oscillates with clock high.
+  design = connect(design, { ref: 'U2', pin: '2' }, { ref: 'U2', pin: '3' })
+  const clock = pinPoint(design, 'CK1', '1')
+  const gate = pinPoint(design, 'U2', '1')
+  design = wire(design, clock, { x: 100, y: clock.y })
+  design = wire(design, { x: 100, y: clock.y }, { x: 100, y: 320 })
+  design = wire(design, { x: 100, y: 320 }, { x: gate.x, y: 320 })
+  design = wire(design, { x: gate.x, y: 320 }, gate)
+  const options = { cycles: 3, states: counter161States() }
+  const result = simulateClocked(design, options)
+  assert.equal(result.settled, false)
+  assert.ok(result.diagnostics.some((entry) => entry.code === 'oscillation'))
+  assert.deepEqual([1, 2, 3].map((cycle) => countAt(result, cycle)), [0, 0, 0])
+})
+
 test('74HC161 asynchronously clears to zero and overrides the count', () => {
   const result = simulateClocked(counter161Design(), {
     cycles: 3,

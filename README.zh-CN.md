@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <img alt="版本 0.10.1" src="https://img.shields.io/badge/version-0.10.1-3f8f63?style=flat-square&labelColor=09130f">
-  <img alt="DeepSeek Harness 0.2.2-rc.5" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-173127?style=flat-square&labelColor=09130f">
+  <img alt="版本 0.11.0" src="https://img.shields.io/badge/version-0.11.0-3f8f63?style=flat-square&labelColor=09130f">
+  <img alt="DeepSeek Harness 0.2.2-rc.5 | 0.3.0-rc.4" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5%20%7C%200.3.0--rc.4-173127?style=flat-square&labelColor=09130f">
   <img alt="Node 22.19 或更新版本" src="https://img.shields.io/badge/node-%E2%89%A522.19-173127?style=flat-square&labelColor=09130f">
   <img alt="42 个工具" src="https://img.shields.io/badge/42-tools-a2843f?style=flat-square&labelColor=09130f">
   <img alt="许可证 MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
@@ -18,7 +18,7 @@
 
 Agent 读得懂芯片手册，却点不开原理图编辑器。传统 EDA 把电路封在图形窗口与二进制工程里，模型既看不了拓扑结构，也做不了版本 diff，更没法证明导出的网表和图面一致；拿截图让视觉模型猜线，恰恰会丢掉唯一不能出错的精确连通关系。
 
-**Protean 把整张电路变成可校验、可 diff 的规范化 JSON**——整数坐标、符号库、导线、汇接点与标签全部落成纯数据。同一份文档直接推导出网表、ERC、工程复核、BOM、四值与时序仿真、双层通孔 PCB，以及可在 Proteus 9 实机导入仿真的 EDIF 2.0.0 与 ADI 脚本；**42 个确定性工具**已通过 **416 项单元测试**、**52 项端到端冒烟检查**与 **6 套可复现电路示例**完整验证。
+**Protean 把整张电路变成可校验、可 diff 的规范化 JSON**——整数坐标、符号库、导线、汇接点与标签全部落成纯数据。同一份文档直接推导出网表、ERC、工程复核、BOM、四值与时序仿真、双层通孔 PCB，以及可在 Proteus 9 实机导入仿真的 EDIF 2.0.0 与 ADI 脚本；**42 个确定性工具**已通过 **446 项单元测试**、**52 项端到端冒烟检查**与 **6 套可复现电路示例**完整验证。
 
 ## 核心功能
 
@@ -60,7 +60,7 @@ GitHub 仓库名为 `Protean-DSH`，npm 包名为 `@drag0nm/protean`。
 
 重启对应 profile（`dsh web` 或桌面端）以加载插件，新会话中即可直接调用全部 `protean_*` 工具。
 
-包内声明了 `dsh.bundle.patch`，`dsh plugin add` 会按组合包方式安装。`@deepseek-ai/cordis` 与 `@deepseek-ai/dsh-tools` 放在 `peerDependencies` 中，确保运行期始终与宿主共享同一份工具注册表。
+包内声明了 `dsh.bundle.patch`，`dsh plugin add` 会按组合包方式安装。同时兼容 DeepSeek Harness `0.2.2-rc.5` 与 `0.3.0-rc.4`（工具已声明 `host: 'independent'` 适配 `0.3.0` 跨主机调用；`0.3.0-rc.4` 宿主自身要求 Node `^24.22.3 || >=26.13.1`）。`@deepseek-ai/cordis` 与 `@deepseek-ai/dsh-tools` 放在 `peerDependencies` 中，确保运行期始终与宿主共享同一份工具注册表。
 
 ## 工具
 
@@ -257,7 +257,7 @@ node scripts/export-edif.js examples/majority/design.json examples/majority/desi
 npm ci
 npm run build         # tsc: src/*.ts -> dist/*.js 并改写相对导入扩展名
 npm run typecheck
-npm test              # 直接对 TypeScript 源码运行 416 项单元测试
+npm test              # 直接对 TypeScript 源码运行 446 项单元测试
 npm run verify        # 针对 dist 的 52 项端到端冒烟检查（含 MCP）
 npm run verify:design # 运行全部六个示例测试台
 npm run verify:edif   # 逐字节比对全部六个示例的 EDIF 与 ADI

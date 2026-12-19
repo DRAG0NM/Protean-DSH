@@ -131,9 +131,16 @@ export type PcbProblem = DesignProblem
 
 /** Create an empty PCB document. */
 export function createPcb(options: { board?: Partial<PcbBoard> } = {}): PcbDesign {
+  const board = { ...DEFAULT_PCB_BOARD, ...(options.board ?? {}) }
+  for (const key of ['width', 'height'] as const) {
+    if (typeof board[key] !== 'number' || !Number.isFinite(board[key]) || Math.round(board[key]) <= 0) {
+      throw new DesignError(`board.${key} must be a positive number of ticks after rounding`)
+    }
+    board[key] = Math.round(board[key])
+  }
   return {
     version: PCB_VERSION,
-    board: { ...DEFAULT_PCB_BOARD, ...(options.board ?? {}) },
+    board,
     footprints: [],
     tracks: [],
     vias: [],
@@ -222,7 +229,7 @@ export function validatePcb(input: unknown): { ok: boolean; problems: PcbProblem
   } else {
     for (const key of ['width', 'height'] as const) {
       const value = pcb.board[key]
-      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+      if (typeof value !== 'number' || !Number.isFinite(value) || Math.round(value) <= 0) {
         report(`board.${key}`, 'must be a positive number of ticks')
       }
     }
@@ -281,7 +288,7 @@ export function validatePcb(input: unknown): { ok: boolean; problems: PcbProblem
         } else {
           for (const key of ['w', 'h'] as const) {
             const value = size[key]
-            if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+            if (typeof value !== 'number' || !Number.isFinite(value) || Math.round(value) <= 0) {
               report(`${padPath}.size.${key}`, 'must be a positive number of ticks')
             }
           }
@@ -301,7 +308,7 @@ export function validatePcb(input: unknown): { ok: boolean; problems: PcbProblem
           report(`${padPath}.throughHole`, 'must be a boolean when present')
         }
         const drill = pad.drill
-        if (drill !== undefined && (typeof drill !== 'number' || !Number.isFinite(drill) || drill <= 0)) {
+        if (drill !== undefined && (typeof drill !== 'number' || !Number.isFinite(drill) || Math.round(drill) <= 0)) {
           report(`${padPath}.drill`, 'must be a positive number of ticks when present')
         }
       })
@@ -342,7 +349,7 @@ export function validatePcb(input: unknown): { ok: boolean; problems: PcbProblem
         report(path, 'track must be a non-zero segment')
       }
       const width = entry.width
-      if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0) {
+      if (typeof width !== 'number' || !Number.isFinite(width) || Math.round(width) <= 0) {
         report(`${path}.width`, 'must be a positive number of ticks')
       }
       const net = entry.net
@@ -368,7 +375,7 @@ export function validatePcb(input: unknown): { ok: boolean; problems: PcbProblem
       }
       for (const key of ['drill', 'pad'] as const) {
         const value = entry[key]
-        if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+        if (typeof value !== 'number' || !Number.isFinite(value) || Math.round(value) <= 0) {
           report(`${path}.${key}`, 'must be a positive number of ticks')
         }
       }
@@ -487,7 +494,7 @@ export function canonicalizePcb(pcb: PcbDesign): PcbDesign {
         a.pad - b.pad ||
         compareNatural(a.net ?? '', b.net ?? ''),
     )
-  return copy
+  return assertPcb(copy)
 }
 
 /**

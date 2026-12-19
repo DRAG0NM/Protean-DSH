@@ -6,7 +6,7 @@
  * Harness installed, and a second physical copy under this package's
  * `node_modules` would win Node's resolution order and split the tool
  * registry. The surface below is the part verified against DeepSeek Harness
- * 0.2.2-rc.5; anything outside it is deliberately not described.
+ * 0.2.2-rc.5 and 0.3.0-rc.4; anything outside it is deliberately not described.
  */
 
 declare module '@deepseek-ai/dsh-tools' {
@@ -80,6 +80,9 @@ declare module '@deepseek-ai/dsh-tools' {
     render: (args: A, value: R) => ContentBlock[]
   }
 
+  /** How `execute` relates to the execution host (introduced in DSH 0.3.0). */
+  export type ToolHostMode = 'bound' | 'explicit' | 'independent'
+
   export interface ToolDefinition<A, R> {
     name: string
     description: string
@@ -87,6 +90,7 @@ declare module '@deepseek-ai/dsh-tools' {
     output: ToolOutput<A, R>
     execute: (args: A, exec: ToolExec) => R | Promise<R>
     timeoutMs?: number
+    host?: ToolHostMode
     isConcurrencySafe?: (args: A) => boolean
   }
 

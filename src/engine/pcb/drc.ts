@@ -93,6 +93,9 @@ export const PCB_RULE_CATALOG: ReadonlyArray<{
   title: string
 }> = Object.freeze([
   { rule: 'invalid-pcb', severity: 'error', title: 'The document is structurally invalid' },
+  { rule: 'pad-short', severity: 'error', title: 'Pads sharing a layer touch without a shared known net' },
+  { rule: 'pad-clearance', severity: 'error', title: 'Pads sharing a layer violate copper clearance' },
+  { rule: 'pad-off-board', severity: 'error', title: 'A pad leaves the board outline' },
   {
     rule: 'track-clearance',
     severity: 'error',
@@ -169,6 +172,17 @@ export function checkPcb(pcb: PcbDesign, rules: Partial<PcbRules> = {}): PcbChec
   const pads = listPads(pcb)
 
   for (const pad of pads) {
+    const height = pad.shape === 'circle' ? pad.size.w : pad.size.h
+    if (!onBoard(pad.at, pcb, pad.size.w / 2, height / 2)) {
+      issues.push({
+        rule: 'pad-off-board',
+        severity: 'error',
+        message: `pad ${pad.ref}.${pad.id} leaves the ${pcb.board.width} by ${pcb.board.height} tick board`,
+        at: pad.at,
+        ref: pad.ref,
+        pad: pad.id,
+      })
+    }
     if (pad.drill === undefined) continue
     if (pad.drill >= limits.minDrill) continue
     issues.push({
@@ -181,6 +195,28 @@ export function checkPcb(pcb: PcbDesign, rules: Partial<PcbRules> = {}): PcbChec
     })
   }
 
+  for (let i = 0; i < pads.length; i += 1) {
+    const first = pads[i]
+    for (let j = i + 1; j < pads.length; j += 1) {
+      const second = pads[j]
+      if (first.layer !== second.layer && !first.throughHole && !second.throughHole) continue
+      if (sameKnownNet(first, second)) continue
+      const gap = padPairGap(first, second)
+      if (gap > 0 && gap >= limits.minClearance) continue
+      const names = `pads ${first.ref}.${first.id} and ${second.ref}.${second.id}`
+      issues.push({
+        rule: gap <= 0 ? 'pad-short' : 'pad-clearance',
+        severity: 'error',
+        message: gap <= 0
+          ? `${names} touch or overlap`
+          : `${names} are ${formatTicks(gap)} apart, below the ${formatTicks(limits.minClearance)} minimum`,
+        at: first.at,
+        ref: first.ref,
+        pad: first.id,
+      })
+    }
+  }
+
   for (const track of pcb.tracks) {
     if (track.width < limits.minWidth) {
       issues.push({
@@ -191,7 +227,7 @@ export function checkPcb(pcb: PcbDesign, rules: Partial<PcbRules> = {}): PcbChec
         track: track.id,
       })
     }
-    const outside = [track.a, track.b].find((point) => !onBoard(point, pcb))
+    const outside = [track.a, track.b].find((point) => !onBoard(point, pcb, track.width / 2))
     if (outside) {
       issues.push({
         rule: 'track-off-board',
@@ -212,7 +248,7 @@ export function checkPcb(pcb: PcbDesign, rules: Partial<PcbRules> = {}): PcbChec
         at: via.at,
       })
     }
-    if (!onBoard(via.at, pcb)) {
+    if (!onBoard(via.at, pcb, via.pad / 2)) {
       issues.push({
         rule: 'via-off-board',
         severity: 'error',
@@ -265,7 +301,7 @@ export function checkPcb(pcb: PcbDesign, rules: Partial<PcbRules> = {}): PcbChec
     }
     for (const pad of pads) {
       if (sameKnownNet(via, pad)) continue
-      const gap = viaPadGap(via, pad)
+      const gap = circlePadGap(via.at, via.pad / 2, pad)
       if (gap < limits.minClearance) {
         issues.push({
           rule: 'via-pad-clearance',
@@ -418,13 +454,20 @@ function padCopperGap(track: PcbTrack, pad: ResolvedPad): number {
   return segmentRectangleDistance(track.a, track.b, rect) - halfWidth
 }
 
-/** Edge to edge distance between a via annular ring and a pad's copper. */
-function viaPadGap(via: PcbVia, pad: ResolvedPad): number {
-  const viaRadius = via.pad / 2
+function circlePadGap(at: Point, radius: number, pad: ResolvedPad): number {
   if (pad.shape === 'circle') {
-    return Math.hypot(via.at.x - pad.at.x, via.at.y - pad.at.y) - viaRadius - pad.size.w / 2
+    return Math.hypot(at.x - pad.at.x, at.y - pad.at.y) - radius - pad.size.w / 2
   }
-  return pointRectangleDistance(via.at, rectAround(pad.at, pad.size.w, pad.size.h)) - viaRadius
+  return pointRectangleDistance(at, rectAround(pad.at, pad.size.w, pad.size.h)) - radius
+}
+
+function padPairGap(a: ResolvedPad, b: ResolvedPad): number {
+  if (a.shape === 'circle') return circlePadGap(a.at, a.size.w / 2, b)
+  if (b.shape === 'circle') return circlePadGap(b.at, b.size.w / 2, a)
+  return Math.hypot(
+    Math.max(0, Math.abs(a.at.x - b.at.x) - (a.size.w + b.size.w) / 2),
+    Math.max(0, Math.abs(a.at.y - b.at.y) - (a.size.h + b.size.h) / 2),
+  )
 }
 
 function padContainsPoint(pad: ResolvedPad, point: Point): boolean {
@@ -483,10 +526,11 @@ function connectionCount(
   return count
 }
 
-/** True when the point is inside or on the board outline. */
-function onBoard(point: Point, pcb: PcbDesign): boolean {
+/** Copper may touch the outline, but its full extent must fit. */
+function onBoard(point: Point, pcb: PcbDesign, halfWidth: number, halfHeight = halfWidth): boolean {
   const { width, height } = pcb.board
-  return point.x >= 0 && point.y >= 0 && point.x <= width && point.y <= height
+  return point.x >= halfWidth && point.y >= halfHeight &&
+    point.x <= width - halfWidth && point.y <= height - halfHeight
 }
 
 function formatTicks(value: number): string {

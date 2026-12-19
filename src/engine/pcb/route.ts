@@ -218,16 +218,18 @@ const MOVES = [
 ] as const
 const AXIS_COUNT = 3 // no incoming segment, horizontal, vertical
 
-function onBoard(point: Point, width: number, height: number): boolean {
-  return point.x >= 0 && point.y >= 0 && point.x <= width && point.y <= height
+function onBoard(point: Point, width: number, height: number, inset: number): boolean {
+  return point.x >= inset && point.y >= inset && point.x <= width - inset && point.y <= height - inset
 }
 
-function gridAxis(limit: number, step: number, features: number[]): number[] {
-  const values = new Set([0, limit])
+function gridAxis(limit: number, step: number, features: number[], inset: number): number[] {
+  const values = new Set([inset, limit - inset])
   for (const value of features) {
-    if (value >= 0 && value <= limit) values.add(value)
+    if (value >= inset && value <= limit - inset) values.add(value)
   }
-  for (let value = step; value < limit; value += step) values.add(value)
+  for (let value = step; value < limit - inset; value += step) {
+    if (value >= inset) values.add(value)
+  }
   return [...values].sort((a, b) => a - b)
 }
 
@@ -243,10 +245,11 @@ function searchBoard(
 ): RoutePoint[] | null {
   const width = Math.floor(pcb.board.width)
   const height = Math.floor(pcb.board.height)
-  if (!onBoard(from.at, width, height) || !onBoard(to.at, width, height)) return null
-
   const trackAmount = settings.width / 2 + settings.clearance
   const viaAmount = settings.viaPad / 2 + settings.clearance
+  // Board fit is about copper extent, not clearance to another net.
+  const routeInset = Math.ceil(settings.width / 2)
+  if (!onBoard(from.at, width, height, routeInset) || !onBoard(to.at, width, height, routeInset)) return null
   const trackObstacles: Record<PcbLayer, CopperObstacle[]> = { top: [], bottom: [] }
   const viaObstacles: CopperObstacle[] = []
   const xFeatures = [from.at.x, to.at.x]
@@ -257,6 +260,9 @@ function searchBoard(
   }
   let maxViaAmount = viaAmount
   if (allowLayerChanges) {
+    const viaInset = Math.ceil(settings.viaPad / 2)
+    xFeatures.push(viaInset, width - viaInset)
+    yFeatures.push(viaInset, height - viaInset)
     for (const via of existingVias.values()) {
       xFeatures.push(via.at.x)
       yFeatures.push(via.at.y)
@@ -279,8 +285,8 @@ function searchBoard(
 
   // Keep the regular lattice sparse for large boards while retaining all feature lines.
   const step = settings.grid * Math.max(1, Math.ceil((width / settings.grid + height / settings.grid) / 4096))
-  const xs = gridAxis(width, step, xFeatures)
-  const ys = gridAxis(height, step, yFeatures)
+  const xs = gridAxis(width, step, xFeatures, routeInset)
+  const ys = gridAxis(height, step, yFeatures, routeInset)
   const rowSize = xs.length
   const nodeCount = rowSize * ys.length
 
@@ -349,7 +355,8 @@ function searchBoard(
     if (switchCost === undefined) {
       const existing = existingVias.get(pointKey(at))
       const required = existing ? existing.pad / 2 + settings.clearance : viaAmount
-      const blocked = viaObstacles.some((obstacle) =>
+      const blocked = !onBoard(at, width, height, (existing?.pad ?? settings.viaPad) / 2) ||
+        viaObstacles.some((obstacle) =>
         !obstacle.viaAllowed &&
         intersectsBounds(at, at, obstacle.bounds) &&
         obstacle.gap(at, at) < required)

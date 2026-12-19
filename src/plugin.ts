@@ -50,6 +50,8 @@ function adapt(spec: ToolSpec) {
       const context: ToolContext = { sessionKey: sessionKey(exec), signal: exec.signal }
       return { summary: await spec.run(args, context) }
     },
+    // Protean stores designs in memory per session and touches no execution host.
+    host: 'independent',
     // Every call reads and writes the session's design, so runs are serialized.
     isConcurrencySafe: () => false,
   })

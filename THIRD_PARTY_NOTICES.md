@@ -16,12 +16,12 @@ already loaded.
 
 | Package | Version | License |
 |---|---|---|
-| `@deepseek-ai/dsh-tools` | 0.2.2-rc.5 | MIT |
-| `@deepseek-ai/cordis` | ~4.1.0 | MIT |
+| `@deepseek-ai/dsh-tools` | 0.2.2-rc.5 \|\| 0.3.0-rc.4 | MIT |
+| `@deepseek-ai/cordis` | ~4.1.0 \|\| ~4.2.1 | MIT |
 
 Type definitions for the small surface Protean uses live in
 [`src/dsh-tools.d.ts`](src/dsh-tools.d.ts), verified against DeepSeek Harness
-0.2.2-rc.5, rather than being taken from an installed copy of those packages.
+0.2.2-rc.5 and 0.3.0-rc.4, rather than being taken from an installed copy of those packages.
 
 ## Development
 

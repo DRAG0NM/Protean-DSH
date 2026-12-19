@@ -7,7 +7,7 @@ How a Protean release reaches someone else's machine, and how people find it.
 | Channel | Install command | Build needed on the user's side | When to use |
 |---|---|---|---|
 | npm | `dsh plugin --profile web add @drag0nm/protean` | No — `dist/` ships prebuilt | Default. This is the only frictionless path |
-| tarball | `dsh plugin --profile web add ./drag0nm-protean-0.10.1.tgz` | No | Offline or air-gapped machines, or a machine that already has the checkout |
+| tarball | `dsh plugin --profile web add ./drag0nm-protean-0.11.0.tgz` | No | Offline or air-gapped machines, or a machine that already has the checkout |
 | git | `dsh plugin --profile web add github:DRAG0NM/Protean-DSH` | Yes — pnpm runs `prepare` | Source users only; the user must allow the build script first |
 
 The git path is deliberately not the recommended one. pnpm refuses to run a
@@ -43,7 +43,7 @@ network or no toolchain.
    `bin/`, `cordis.patch.yml`, `LICENSE`, `THIRD_PARTY_NOTICES.md` and the two
    READMEs, and no sources or tests.
 5. `npm publish --access public`.
-6. Tag the release: `git tag v0.10.1 && git push --tags`.
+6. Tag the release: `git tag v0.11.0 && git push --tags`.
 
 The package is scoped (`@drag0nm/`), so it stays private by default and needs
 `--access public` the first time.
@@ -57,17 +57,23 @@ whether an install is accepted:
   is what the plugin index displays and what the installer checks.
 - with no `engines.dsh`, the ranges in the `@deepseek-ai/dsh*` peer dependencies.
 
-Protean currently relies on the second: its peers pin Harness `0.2.2-rc.5` and
-Cordis `~4.1.0`, the versions it was verified against. That is honest but narrow.
-Before a wide release, add an explicit range, for example:
+Protean declares both `engines.dsh` and matching peer dependencies so installers
+and the Harness launcher agree:
 
 ```json
-"engines": { "dsh": ">=0.2.2-rc.5 <0.3.0" }
+"engines": { "node": ">=22.19.0", "dsh": "0.2.2-rc.5 || 0.3.0-rc.4" },
+"peerDependencies": {
+  "@deepseek-ai/cordis": "~4.1.0 || ~4.2.1",
+  "@deepseek-ai/dsh-tools": "0.2.2-rc.5 || 0.3.0-rc.4"
+}
 ```
 
-A range that contains a prerelease comparator only admits prereleases of that
-same `major.minor.patch`, so this range effectively means "the 0.2.2 line". That
-is the correct claim for a preview ecosystem: re-test before widening it.
+Exact prerelease versions are listed explicitly because npm/pnpm match
+prereleases strictly within the same `major.minor.patch` tuple, while DSH's
+`evaluatePluginCompatibility` enables `includePrerelease: true` and checks
+`engines.dsh` alone when present. DeepSeek Harness `0.3.0-rc.4` itself requires
+Node `^24.22.3 || >=26.13.1`, whereas Protean's standalone engine and MCP server
+remain compatible with Node `>=22.19.0`.
 
 The peer dependencies stay. They are what keeps a second physical copy of
 `@deepseek-ai/dsh-tools` out of the process — two copies split the tool
@@ -102,10 +108,10 @@ the plugin icon at the repository's own `docs/images/icon.svg`:
       "repository": { "url": "https://github.com/DRAG0NM/Protean-DSH" },
       "versions": [
         {
-          "version": "0.10.1",
+          "version": "0.11.0",
           "publishTimestamp": 1790000000,
           "source": { "type": "npm" },
-          "engines": { "dsh": ">=0.2.2-rc.5 <0.3.0" }
+          "engines": { "dsh": "0.2.2-rc.5 || 0.3.0-rc.4" }
         }
       ]
     }
@@ -142,7 +148,7 @@ Ordered by what actually moves the needle:
 
 ## Withdrawing a release
 
-`npm unpublish @drag0nm/protean@0.10.1` is allowed by npm for a short window and
+`npm unpublish @drag0nm/protean@0.11.0` is allowed by npm for a short window and
 leaves a residue in the registry. Prefer `npm deprecate` to mark a broken version
 and publish a fixed one. Then remove the version from the index entry and update
 the `versions` array; the index is the only place that needs editing.

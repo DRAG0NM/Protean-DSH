@@ -25,6 +25,7 @@ const { apply } = await import('./plugin.ts')
 
 interface RegisteredTool {
   name: string
+  host?: string
   isConcurrencySafe?: (args: Record<string, unknown>) => boolean
   execute: (args: Record<string, unknown>, exec: unknown) => Promise<{ summary: string }>
 }
@@ -62,6 +63,7 @@ test('every registered tool is serialized and returns a summary', async () => {
   await apply(mockContext(registered, disposers))
 
   for (const tool of registered) {
+    assert.equal(tool.host, 'independent', `${tool.name} must declare host: independent`)
     assert.equal(tool.isConcurrencySafe?.({}), false, `${tool.name} must not be concurrency safe`)
   }
 

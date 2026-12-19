@@ -21,6 +21,18 @@ test('a fresh design validates', () => {
   assert.equal(result.ok, true)
 })
 
+test('sheet sizes must remain positive when normalized to whole ticks', () => {
+  for (const key of ['width', 'height'] as const) {
+    const design = createDesign()
+    design.sheet[key] = 0.1
+    assert.deepEqual(validateDesign(design).problems.map((problem) => problem.path), [`sheet.${key}`])
+    assert.throws(() => createDesign({ sheet: design.sheet }), new RegExp(`sheet\\.${key}`))
+    assert.throws(() => parseDesign(JSON.stringify(design)), new RegExp(`sheet\\.${key}`))
+    design.sheet[key] = 0.5
+    assert.equal(canonicalize(design).sheet[key], 1)
+  }
+})
+
 test('validation reports the path of every problem', () => {
   const result = validateDesign({ version: 9, sheet: {}, parts: [{ ref: 'R1' }], wires: [], junctions: [], labels: [] })
   assert.equal(result.ok, false)

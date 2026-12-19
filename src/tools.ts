@@ -35,17 +35,16 @@ import {
   formatCheck,
   formatDesign,
   formatNetlist,
-  movePart,
+  getSymbol,
   normalizeMirror,
   normalizeRotation,
   parseDesign,
   renderSvg,
-  rotatePart,
   serializeDesign,
-  setPartValue,
   type Design,
   type Journal,
   type Mirror,
+  type Rotation,
 } from './engine/index.ts'
 import {
   analyzePcbConnectivity,
@@ -150,15 +149,24 @@ function optionalString(args: Record<string, unknown>, key: string): string | un
 
 function requireNumber(args: Record<string, unknown>, key: string): number {
   const value = args[key]
-  const numeric = typeof value === 'number' ? value : Number(value)
-  if (!Number.isFinite(numeric)) throw new Error(`the ${key} argument must be a number`)
-  return numeric
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`the ${key} argument must be a number`)
+  }
+  return value
 }
 
 function optionalNumber(args: Record<string, unknown>, key: string): number | undefined {
   const value = args[key]
-  if (value === undefined || value === null) return undefined
+  if (value === undefined) return undefined
   return requireNumber(args, key)
+}
+
+function optionalPositiveTicks(args: Record<string, unknown>, key: string, path: string): number | undefined {
+  const value = optionalNumber(args, key)
+  if (value === undefined) return undefined
+  const ticks = Math.round(value)
+  if (ticks <= 0) throw new DesignError(`${path} must be a positive number of ticks after rounding`)
+  return ticks
 }
 
 function optionalBoolean(args: Record<string, unknown>, key: string): boolean | undefined {
@@ -318,9 +326,19 @@ export function createToolSpecs(): ToolSpec[] {
     {
       name: 'protean_library',
       description:
-        'List the schematic symbols this engine can place, with their pin counts. Use it before adding a part when you are unsure of a symbol name.',
-      parameters: {},
-      run() {
+        'List available schematic symbols and their pin counts, or give a symbol name to see its pin details and local coordinates.',
+      parameters: {
+        symbol: { type: 'string', description: 'Optional symbol name for pin details.' },
+      },
+      run(args) {
+        const symbolName = optionalString(args, 'symbol')
+        if (symbolName !== undefined) {
+          const symbol = getSymbol(symbolName)
+          const pins = symbol.pins
+            .map((pin) => `${pin.id} ${pin.name} ${pin.kind} ${pin.at.x},${pin.at.y}`)
+            .join('\n')
+          return `Symbol ${symbol.name} (${symbol.title}) pins:\n${pins}`
+        }
         const rows = describeLibrary().map(
           (entry) => `${entry.name.padEnd(9)} ${entry.title.padEnd(24)} ${entry.pins} pin(s)`,
         )
@@ -431,36 +449,24 @@ export function createToolSpecs(): ToolSpec[] {
         const value = optionalString(args, 'value')
         const x = optionalNumber(args, 'x')
         const y = optionalNumber(args, 'y')
-        const design = state.journal.apply(`update ${ref}`, (current) => {
-          let next: Design = current
-          if (x !== undefined || y !== undefined) {
-            const existing = next.parts.find((part) => part.ref === ref)
-            if (!existing) throw new DesignError(`no part ${JSON.stringify(ref)} on the sheet`)
-            next = movePart(next, ref, {
-              x: x === undefined ? existing.at.x : x,
-              y: y === undefined ? existing.at.y : y,
-            })
+        const current = state.journal.current()
+        const index = current.parts.findIndex((part) => part.ref === ref)
+        if (index === -1) throw new DesignError(`no part ${JSON.stringify(ref)} on the sheet`)
+        const existing = current.parts[index]
+        const nextX = x === undefined ? existing.at.x : Math.round(x)
+        const nextY = y === undefined ? existing.at.y : Math.round(y)
+        const nextRotation = ((rotation === undefined ? existing.rotation : normalizeRotation(rotation)) +
+          (rotateBy === undefined ? 0 : normalizeRotation(rotateBy))) % 360 as Rotation
+        const nextMirror = mirror === undefined ? existing.mirror : normalizeMirror(mirror)
+        const nextValue = value ?? existing.value
+        const changed = nextX !== existing.at.x || nextY !== existing.at.y ||
+          nextRotation !== existing.rotation || nextMirror !== existing.mirror || nextValue !== existing.value
+        const design = changed ? state.journal.apply(`update ${ref}`, (next) => {
+          next.parts[index] = {
+            ...existing, at: { x: nextX, y: nextY }, rotation: nextRotation, mirror: nextMirror, value: nextValue,
           }
-          if (rotation !== undefined) {
-            const existing = next.parts.find((part) => part.ref === ref)
-            if (!existing) throw new DesignError(`no part ${JSON.stringify(ref)} on the sheet`)
-            const delta = (normalizeRotation(rotation) - existing.rotation + 360) % 360
-            if (delta !== 0) next = rotatePart(next, ref, delta / 90)
-          }
-          if (rotateBy !== undefined) next = rotatePart(next, ref, normalizeRotation(rotateBy) / 90)
-          if (mirror !== undefined) {
-            const part = next.parts.find((entry) => entry.ref === ref)
-            if (!part) throw new DesignError(`no part ${JSON.stringify(ref)} on the sheet`)
-            next = {
-              ...next,
-              parts: next.parts.map((entry) =>
-                entry.ref === ref ? { ...entry, mirror: normalizeMirror(mirror) as Mirror } : entry,
-              ),
-            }
-          }
-          if (value !== undefined) next = setPartValue(next, ref, value)
           return next
-        })
+        }) : current
         return `Updated ${ref}. ${formatDesign(design)}.`
       },
     },
@@ -494,18 +500,16 @@ export function createToolSpecs(): ToolSpec[] {
         const fromPin = requireString(args, 'fromPin')
         const toRef = requireString(args, 'toRef')
         const toPin = requireString(args, 'toPin')
-        let wires: string[] = []
-        let alreadyConnected = false
-        const design = state.journal.apply(`connect ${fromRef}.${fromPin} to ${toRef}.${toPin}`, (current) => {
-          const result = connectPins(current, { ref: fromRef, pin: fromPin }, { ref: toRef, pin: toPin })
-          wires = result.wires
-          alreadyConnected = result.alreadyConnected
-          return result.design
-        })
-        if (alreadyConnected) {
+        const result = connectPins(
+          state.journal.current(),
+          { ref: fromRef, pin: fromPin },
+          { ref: toRef, pin: toPin },
+        )
+        if (result.alreadyConnected) {
           return `${fromRef}.${fromPin} and ${toRef}.${toPin} already share a net; nothing changed.`
         }
-        return `Connected ${fromRef}.${fromPin} to ${toRef}.${toPin} with ${wires.length} wire(s). ${formatDesign(design)}.`
+        const design = state.journal.apply(`connect ${fromRef}.${fromPin} to ${toRef}.${toPin}`, () => result.design)
+        return `Connected ${fromRef}.${fromPin} to ${toRef}.${toPin} with ${result.wires.length} wire(s). ${formatDesign(design)}.`
       },
     },
     {
@@ -921,8 +925,8 @@ export function createToolSpecs(): ToolSpec[] {
         const columns = optionalNumber(args, 'columns')
         const pitch = optionalNumber(args, 'pitch')
         const packages = parsePackagesArgument(args)
-        const width = optionalNumber(args, 'width')
-        const height = optionalNumber(args, 'height')
+        const width = optionalPositiveTicks(args, 'width', 'board.width')
+        const height = optionalPositiveTicks(args, 'height', 'board.height')
         const result = pcbFromDesign(state.journal.current(), {
           ...(columns === undefined ? {} : { columns }),
           ...(pitch === undefined ? {} : { pitch }),

@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.10.1" src="https://img.shields.io/badge/version-0.10.1-3f8f63?style=flat-square&labelColor=09130f">
-  <img alt="DeepSeek Harness 0.2.2-rc.5" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-173127?style=flat-square&labelColor=09130f">
+  <img alt="version 0.11.0" src="https://img.shields.io/badge/version-0.11.0-3f8f63?style=flat-square&labelColor=09130f">
+  <img alt="DeepSeek Harness 0.2.2-rc.5 | 0.3.0-rc.4" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5%20%7C%200.3.0--rc.4-173127?style=flat-square&labelColor=09130f">
   <img alt="node 22.19 ou plus récent" src="https://img.shields.io/badge/node-%E2%89%A522.19-173127?style=flat-square&labelColor=09130f">
   <img alt="42 outils" src="https://img.shields.io/badge/42-tools-a2843f?style=flat-square&labelColor=09130f">
   <img alt="licence MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
@@ -18,7 +18,7 @@
 
 Un agent sait lire une fiche technique, mais il ne peut pas piloter un éditeur de schéma graphique. Les outils EDA classiques enferment les circuits derrière des pixels et des fichiers de projet binaires : l'agent ne peut ni inspecter la connectivité, ni comparer une révision, ni prouver que la netlist correspond au dessin.
 
-**Protean transforme le circuit entier en JSON canonique et comparable** — ticks entiers, bibliothèque de symboles, fils, jonctions et étiquettes. À partir de cette source unique de vérité, **42 outils déterministes** dérivent la netlist, l'ERC, la revue d'ingénierie, la nomenclature, la simulation à quatre valeurs et horlogée, un PCB deux couches routé en traversant, ainsi qu'EDIF 2.0.0 OrCAD et les scripts ADI vérifiés dans Proteus 9 — avec **416 tests unitaires**, **52 vérifications de bout en bout** et **6 exemples de circuits exécutables**.
+**Protean transforme le circuit entier en JSON canonique et comparable** — ticks entiers, bibliothèque de symboles, fils, jonctions et étiquettes. À partir de cette source unique de vérité, **42 outils déterministes** dérivent la netlist, l'ERC, la revue d'ingénierie, la nomenclature, la simulation à quatre valeurs et horlogée, un PCB deux couches routé en traversant, ainsi qu'EDIF 2.0.0 OrCAD et les scripts ADI vérifiés dans Proteus 9 — avec **446 tests unitaires**, **52 vérifications de bout en bout** et **6 exemples de circuits exécutables**.
 
 ## Fonctionnalités
 
@@ -60,7 +60,7 @@ Le dépôt GitHub est `Protean-DSH` ; le paquet npm s'appelle `@drag0nm/protean`
 
 Redémarrez le profil (`dsh web`, ou l'application de bureau) pour que le Host charge le plugin compilé. Tous les outils `protean_*` apparaissent dans la session suivante.
 
-Comme le paquet déclare `dsh.bundle.patch`, `dsh plugin add` le traite comme un bundle. `@deepseek-ai/cordis` et `@deepseek-ai/dsh-tools` restent volontairement dans `peerDependencies` pour qu'une seconde copie physique ne masque jamais le registre Harness en cours d'exécution.
+Comme le paquet déclare `dsh.bundle.patch`, `dsh plugin add` le traite comme un bundle. Il prend en charge DeepSeek Harness `0.2.2-rc.5` et `0.3.0-rc.4` (les outils déclarent `host: 'independent'` pour les appels inter-hôtes en `0.3.0`), et DSH `0.3.0-rc.4` lui-même exige Node `^24.22.3 || >=26.13.1`. `@deepseek-ai/cordis` et `@deepseek-ai/dsh-tools` restent volontairement dans `peerDependencies` pour qu'une seconde copie physique ne masque jamais le registre Harness en cours d'exécution.
 
 ## Outils
 
@@ -257,7 +257,7 @@ Vérifié sur Node 24 ; la sortie compilée `dist` est du JavaScript pur ciblant
 npm ci
 npm run build         # tsc : src/*.ts -> dist/*.js avec imports .js réécrits
 npm run typecheck
-npm test              # 416 tests unitaires exécutés directement depuis TypeScript
+npm test              # 446 tests unitaires exécutés directement depuis TypeScript
 npm run verify        # 52 vérifications de bout en bout sur dist, canal MCP inclus
 npm run verify:design # les six bancs de test d'exemple
 npm run verify:edif   # les six exports EDIF et ADI face au moteur

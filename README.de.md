@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.10.1" src="https://img.shields.io/badge/version-0.10.1-3f8f63?style=flat-square&labelColor=09130f">
-  <img alt="DeepSeek Harness 0.2.2-rc.5" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-173127?style=flat-square&labelColor=09130f">
+  <img alt="Version 0.11.0" src="https://img.shields.io/badge/version-0.11.0-3f8f63?style=flat-square&labelColor=09130f">
+  <img alt="DeepSeek Harness 0.2.2-rc.5 | 0.3.0-rc.4" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5%20%7C%200.3.0--rc.4-173127?style=flat-square&labelColor=09130f">
   <img alt="node 22.19 oder neuer" src="https://img.shields.io/badge/node-%E2%89%A522.19-173127?style=flat-square&labelColor=09130f">
   <img alt="42 Werkzeuge" src="https://img.shields.io/badge/42-tools-a2843f?style=flat-square&labelColor=09130f">
   <img alt="Lizenz MIT" src="https://img.shields.io/badge/license-MIT-173127?style=flat-square&labelColor=09130f">
@@ -18,7 +18,7 @@
 
 Ein Agent kann ein Datenblatt lesen, aber keinen GUI-Schaltplaneditor bedienen. Herkömmliche EDA-Werkzeuge sperren Schaltungen hinter Pixeln und binären Projektdateien; ein Agent kann weder die Konnektivität prüfen, eine Revision diffen noch beweisen, dass eine Netzliste zur Zeichnung passt.
 
-**Protean verwandelt die gesamte Schaltung in kanonisches, diffbares JSON** — ganzzahlige Ticks, eine Symbolbibliothek, Leitungen, Verbindungspunkte und Etiketten. Aus dieser einen Quelle der Wahrheit leiten **42 deterministische Werkzeuge** die Netzliste, ERC, technische Prüfung, Stückliste, vierwertige und getaktete Simulation, eine zweilagige Platine mit Durchkontaktierungs-Routing sowie OrCAD EDIF 2.0.0 und ADI-Skripte ab, die in Proteus 9 verifiziert wurden — gestützt auf **416 Unit-Tests**, **52 End-to-End-Smoke-Prüfungen** und **6 ausführbare Schaltungsbeispiele**.
+**Protean verwandelt die gesamte Schaltung in kanonisches, diffbares JSON** — ganzzahlige Ticks, eine Symbolbibliothek, Leitungen, Verbindungspunkte und Etiketten. Aus dieser einen Quelle der Wahrheit leiten **42 deterministische Werkzeuge** die Netzliste, ERC, technische Prüfung, Stückliste, vierwertige und getaktete Simulation, eine zweilagige Platine mit Durchkontaktierungs-Routing sowie OrCAD EDIF 2.0.0 und ADI-Skripte ab, die in Proteus 9 verifiziert wurden — gestützt auf **446 Unit-Tests**, **52 End-to-End-Smoke-Prüfungen** und **6 ausführbare Schaltungsbeispiele**.
 
 ## Funktionen
 
@@ -60,7 +60,7 @@ Das GitHub-Repository heißt `Protean-DSH`; das npm-Paket heißt `@drag0nm/prote
 
 Das Profil neu starten (`dsh web` oder die Desktop-App), damit der Host das gebaute Plugin lädt. In der nächsten Sitzung erscheinen alle `protean_*`-Werkzeuge.
 
-Da das Paket `dsh.bundle.patch` deklariert, behandelt `dsh plugin add` es als Bundle. `@deepseek-ai/cordis` und `@deepseek-ai/dsh-tools` bleiben bewusst in `peerDependencies`, damit eine zweite physische Kopie nie die laufende Harness-Registrierung überdeckt.
+Da das Paket `dsh.bundle.patch` deklariert, behandelt `dsh plugin add` es als Bundle. Es unterstützt DeepSeek Harness `0.2.2-rc.5` und `0.3.0-rc.4` (die Werkzeuge deklarieren `host: 'independent'` für hostübergreifende Aufrufe in `0.3.0`); DSH `0.3.0-rc.4` selbst erfordert Node `^24.22.3 || >=26.13.1`. `@deepseek-ai/cordis` und `@deepseek-ai/dsh-tools` bleiben bewusst in `peerDependencies`, damit eine zweite physische Kopie nie die laufende Harness-Registrierung überdeckt.
 
 ## Werkzeuge
 
@@ -257,7 +257,7 @@ Verifiziert auf Node 24; die kompilierte `dist`-Ausgabe ist reines JavaScript f�
 npm ci
 npm run build         # tsc: src/*.ts -> dist/*.js mit umgeschriebenen .js-Importen
 npm run typecheck
-npm test              # 416 Unit-Tests, direkt aus TypeScript ausgeführt
+npm test              # 446 Unit-Tests, direkt aus TypeScript ausgeführt
 npm run verify        # 52 End-to-End-Prüfungen gegen dist, inklusive MCP
 npm run verify:design # alle sechs Beispiel-Testbenches
 npm run verify:edif   # alle sechs EDIF/ADI-Exporte gegen die Engine
