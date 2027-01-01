@@ -75,6 +75,21 @@ test('a cancelled call cannot open a design in the session', async () => {
   }
 })
 
+test('a call without signal or agent falls back safely to the default session', async () => {
+  const registered: RegisteredTool[] = []
+  const disposers: Array<() => void> = []
+  await apply(mockContext(registered, disposers))
+  const byName = new Map(registered.map((tool) => [tool.name, tool]))
+  try {
+    const created = await byName.get('protean_new')!.execute({}, {})
+    assert.match(created.summary, /empty schematic/)
+    const status = await byName.get('protean_status')!.execute({}, {})
+    assert.match(status.summary, /0 part\(s\)/)
+  } finally {
+    for (const dispose of disposers) dispose()
+  }
+})
+
 test('every registered tool is serialized and returns a summary', async () => {
   const registered: RegisteredTool[] = []
   const disposers: Array<() => void> = []

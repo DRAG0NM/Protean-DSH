@@ -6,7 +6,7 @@
  * Harness installed, and a second physical copy under this package's
  * `node_modules` would win Node's resolution order and split the tool
  * registry. The surface below is the part verified against DeepSeek Harness
- * 0.2.2-rc.5 and 0.3.0-rc.4; anything outside it is deliberately not described.
+ * 0.2.2-rc.5, 0.3.0-rc.4, and 0.4.0-rc.2; anything outside it is deliberately not described.
  */
 
 declare module '@deepseek-ai/dsh-tools' {
@@ -59,7 +59,7 @@ declare module '@deepseek-ai/dsh-tools' {
   /** The session the calling agent belongs to. */
   export interface AgentSession {
     id: string
-    header: { cwd: string }
+    header?: { cwd?: string }
   }
 
   /** The agent that invoked the tool, when there is one. */

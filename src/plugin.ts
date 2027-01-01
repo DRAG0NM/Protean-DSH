@@ -34,7 +34,7 @@ const OUTPUT_SCHEMA: ValueSchema = {
 }
 
 function sessionKey(exec: ToolExec): string {
-  return exec.agent?.session.id ?? 'default'
+  return exec?.agent?.session?.id ?? 'default'
 }
 
 function adapt(spec: ToolSpec) {
@@ -48,8 +48,8 @@ function adapt(spec: ToolSpec) {
     },
     async execute(args, exec) {
       // A queued tool call may have been cancelled before it acquired the session.
-      exec.signal.throwIfAborted()
-      const context: ToolContext = { sessionKey: sessionKey(exec), signal: exec.signal }
+      exec?.signal?.throwIfAborted?.()
+      const context: ToolContext = { sessionKey: sessionKey(exec), signal: exec?.signal }
       return { summary: await spec.run(args, context) }
     },
     // Protean stores designs in memory per session and touches no execution host.
