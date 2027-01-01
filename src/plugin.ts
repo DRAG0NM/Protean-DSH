@@ -47,6 +47,8 @@ function adapt(spec: ToolSpec) {
       render: (_args, value) => [{ type: 'text', text: value.summary }],
     },
     async execute(args, exec) {
+      // A queued tool call may have been cancelled before it acquired the session.
+      exec.signal.throwIfAborted()
       const context: ToolContext = { sessionKey: sessionKey(exec), signal: exec.signal }
       return { summary: await spec.run(args, context) }
     },

@@ -57,6 +57,24 @@ test('apply registers every tool as an effect with the same names as TOOL_NAMES'
   assert.equal(disposers.length, registered.length, 'every registration returns its dispose')
 })
 
+test('a cancelled call cannot open a design in the session', async () => {
+  const registered: RegisteredTool[] = []
+  const disposers: Array<() => void> = []
+  await apply(mockContext(registered, disposers))
+  const byName = new Map(registered.map((tool) => [tool.name, tool]))
+  const agent = { session: { id: 'cancelled-new' } }
+  const reason = new Error('turn cancelled')
+  try {
+    await assert.rejects(byName.get('protean_new')!.execute({}, { agent, signal: AbortSignal.abort(reason) }), reason)
+    await assert.rejects(
+      byName.get('protean_status')!.execute({}, { agent, signal: new AbortController().signal }),
+      /no design is open/,
+    )
+  } finally {
+    for (const dispose of disposers) dispose()
+  }
+})
+
 test('every registered tool is serialized and returns a summary', async () => {
   const registered: RegisteredTool[] = []
   const disposers: Array<() => void> = []
